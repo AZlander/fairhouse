@@ -1,20 +1,3 @@
--- CreateSchema
-CREATE SCHEMA IF NOT EXISTS "public";
-
--- CreateTable
-CREATE TABLE "house" (
-    "id" TEXT NOT NULL,
-    "name" TEXT NOT NULL,
-    "link_hash" TEXT NOT NULL,
-    "recovery_hash" TEXT NOT NULL,
-    "rounding" TEXT NOT NULL DEFAULT 'exact',
-    "is_demo" BOOLEAN NOT NULL DEFAULT false,
-    "expires_at" TIMESTAMP(3),
-    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    CONSTRAINT "house_pkey" PRIMARY KEY ("id")
-);
-
 -- CreateTable
 CREATE TABLE "place" (
     "id" TEXT NOT NULL,
@@ -185,12 +168,6 @@ CREATE TABLE "swap_choice" (
 
     CONSTRAINT "swap_choice_pkey" PRIMARY KEY ("round_id","person_id")
 );
-
--- CreateIndex
-CREATE UNIQUE INDEX "house_link_hash_key" ON "house"("link_hash");
-
--- CreateIndex
-CREATE UNIQUE INDEX "house_recovery_hash_key" ON "house"("recovery_hash");
 
 -- CreateIndex
 CREATE INDEX "place_house_id_idx" ON "place"("house_id");
