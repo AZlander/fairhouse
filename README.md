@@ -1,5 +1,7 @@
 # FairHouse
 
+**Live URL:** https://fairhouse-production.up.railway.app
+
 FairHouse is a bill splitter for people sharing a rented house where rooms are
 not equal — shared or single, with or without air conditioning. It works out
 what each housemate pays under the house's own rules and shows the reasoning
@@ -8,6 +10,9 @@ integer sen only, and shares always sum to exactly the bill.
 
 FairHouse was built for the ILMUcode: Jom Bina hackathon. Houses are accessed
 through a shared link; there are no password accounts.
+
+This repository is **private during the build** and will be made public (or
+shared with the judging account) for submission.
 
 ## Stack
 
@@ -64,7 +69,7 @@ Prerequisites: Node.js 22+ and a PostgreSQL database.
 
 ## Credits
 
-- Built with [ILMUcode](https://ilmucode.app).
+- Built with [ILMUcode](https://www.ilmu.ai/ilmucode/).
 - [Claude Code](https://claude.com/claude-code) was used for system design
   and brainstorming only; no application code.
 - Open-source libraries: [Next.js](https://nextjs.org) and its React
