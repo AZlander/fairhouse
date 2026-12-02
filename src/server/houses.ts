@@ -76,23 +76,36 @@ export async function claimNickname(houseId: string, sessionId: string, personId
     throw new ApiError(404, "NOT_FOUND", "Name not found");
   }
 
-  // Atomic claim. The guard "no session already points at this person"
-  // runs inside the update's WHERE clause, so when two phones race for the
-  // same name only one update matches a row and the other gets count 0.
-  const claimed = await prisma.session.updateMany({
-    where: {
-      id: sessionId,
-      house_id: houseId,
-      person_id: null,
-      AND: [
-        { person: { is: { id: personId } } },
-        { NOT: { person: { is: { sessions: { some: {} } } } } },
-      ],
-    },
-    data: { person_id: personId },
+  // Atomic claim inside a transaction: lock the person row, re-check that
+  // no session holds it, then bind this session. When two phones race for
+  // the same name, the second transaction sees the first one's write and
+  // gets TAKEN.
+  const result = await prisma.$transaction(async (tx) => {
+    const person = await tx.person.findFirst({
+      where: {
+        id: personId,
+        house_id: houseId,
+        sessions: { none: {} },
+      },
+      select: { id: true },
+    });
+    if (!person) return { outcome: "NOT_FOUND" as const };
+
+    const updated = await tx.session.updateMany({
+      where: { id: sessionId, house_id: houseId, person_id: null },
+      data: { person_id: personId },
+    });
+    if (updated.count === 0) return { outcome: "ALREADY_CLAIMED" as const };
+    return { outcome: "OK" as const };
   });
-  if (claimed.count === 0) {
-    // Distinguish "someone else just took it" from "I already have a name".
+
+  if (result.outcome === "NOT_FOUND") {
+    // Unknown, another house's, or already claimed: same answer either way.
+    throw new ApiError(404, "NOT_FOUND", "Name not found");
+  }
+  if (result.outcome === "ALREADY_CLAIMED") {
+    // This session already had a name, or it was raced between our two
+    // reads; re-read to tell the phone which is which.
     const mine = await prisma.session.findFirst({
       where: { id: sessionId, person_id: { not: null } },
       select: { person_id: true },
