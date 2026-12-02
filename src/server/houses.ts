@@ -47,10 +47,12 @@ export async function findHouseIdByRecoveryCode(code: string): Promise<string | 
   return house?.id ?? null;
 }
 
-// Claim binds a nickname to the session (session.person_id). The person row
-// has no reverse relation; "unclaimed" means no session points at it. The
-// conditional updateMany makes the claim atomic, so two phones racing for
-// the same name cannot both succeed: only the first update matches.
+// Claim binds a nickname to the session (session.person_id). A unique
+// constraint on session.person_id is what makes concurrent claims safe:
+// under read committed two transactions can both see the person free and
+// update their own session rows, but only one insert/update can hold the
+// unique person_id; the other gets a unique-violation error, which we
+// translate to 409 TAKEN.
 export async function claimNickname(houseId: string, sessionId: string, personId: string): Promise<void> {
   const prisma = getPrisma();
 
@@ -62,59 +64,42 @@ export async function claimNickname(houseId: string, sessionId: string, personId
     throw new ApiError(409, "ALREADY_CLAIMED", "This session already has a name");
   }
 
-  // The person must exist in this house and be unclaimed.
+  // The person must exist in this house.
   const person = await prisma.person.findFirst({
-    where: {
-      id: personId,
-      house_id: houseId,
-      sessions: { none: {} },
-    },
+    where: { id: personId, house_id: houseId },
     select: { id: true },
   });
   if (!person) {
-    // Unknown, another house's, or already claimed: same answer either way.
+    // Unknown or another house's person: same answer either way.
     throw new ApiError(404, "NOT_FOUND", "Name not found");
   }
 
-  // Atomic claim inside a transaction: lock the person row, re-check that
-  // no session holds it, then bind this session. When two phones race for
-  // the same name, the second transaction sees the first one's write and
-  // gets TAKEN.
-  const result = await prisma.$transaction(async (tx) => {
-    const person = await tx.person.findFirst({
-      where: {
-        id: personId,
-        house_id: houseId,
-        sessions: { none: {} },
-      },
-      select: { id: true },
-    });
-    if (!person) return { outcome: "NOT_FOUND" as const };
-
-    const updated = await tx.session.updateMany({
+  try {
+    const updated = await prisma.session.updateMany({
       where: { id: sessionId, house_id: houseId, person_id: null },
       data: { person_id: personId },
     });
-    if (updated.count === 0) return { outcome: "ALREADY_CLAIMED" as const };
-    return { outcome: "OK" as const };
-  });
-
-  if (result.outcome === "NOT_FOUND") {
-    // Unknown, another house's, or already claimed: same answer either way.
-    throw new ApiError(404, "NOT_FOUND", "Name not found");
-  }
-  if (result.outcome === "ALREADY_CLAIMED") {
-    // This session already had a name, or it was raced between our two
-    // reads; re-read to tell the phone which is which.
-    const mine = await prisma.session.findFirst({
-      where: { id: sessionId, person_id: { not: null } },
-      select: { person_id: true },
-    });
-    if (mine) {
+    if (updated.count === 0) {
+      // Our own read is stale: this session just claimed something.
       throw new ApiError(409, "ALREADY_CLAIMED", "This session already has a name");
     }
-    throw new ApiError(409, "TAKEN", "That name was just taken by someone else");
+  } catch (e) {
+    if (isUniqueViolation(e)) {
+      throw new ApiError(409, "TAKEN", "This name is already taken. Ask the manager to reset it.");
+    }
+    throw e;
   }
+}
+
+// Postgres unique-violation (SQLSTATE 23505), surfaced by Prisma as
+// PrismaClientKnownRequestError with code P2002.
+function isUniqueViolation(e: unknown): boolean {
+  return (
+    typeof e === "object" &&
+    e !== null &&
+    "code" in e &&
+    (e as { code?: string }).code === "P2002"
+  );
 }
 
 // Manager resets a claim: unbind the person from whatever session had it.
@@ -130,5 +115,44 @@ export async function resetClaim(houseId: string, personId: string): Promise<voi
   await prisma.session.updateMany({
     where: { house_id: houseId, person_id: personId },
     data: { person_id: null },
+  });
+}
+
+// Recovery gives a manager session. If the manager already had a name on
+// another phone, the name moves to the new session: old bindings are
+// cleared in the same transaction, so the unique constraint on
+// session.person_id is never violated.
+export async function recoverManagerSession(houseId: string, newSessionId: string): Promise<void> {
+  const prisma = getPrisma();
+
+  // The manager's name, if any, is whatever the manager's claimed session
+  // holds. Find the manager's person: the one bound to a session in this
+  // house whose session is a manager session... but any claimed person in
+  // the house could be the manager's own name; the recovery code does not
+  // know which. What we do know: the OLD manager session(s) may hold a
+  // person_id. Clear person_id on all other manager sessions in this house,
+  // then move the (now free) name to the new session.
+  await prisma.$transaction(async (tx) => {
+    const prior = await tx.session.findFirst({
+      where: {
+        house_id: houseId,
+        is_manager: true,
+        id: { not: newSessionId },
+        person_id: { not: null },
+      },
+      select: { person_id: true },
+    });
+
+    if (!prior) return;
+
+    // Release the name from every old session, then give it to the new one.
+    await tx.session.updateMany({
+      where: { house_id: houseId, person_id: prior.person_id },
+      data: { person_id: null },
+    });
+    await tx.session.update({
+      where: { id: newSessionId },
+      data: { person_id: prior.person_id },
+    });
   });
 }
