@@ -102,6 +102,9 @@ model session {
   payments      payment[]
   audit_events  audit_event[]
 
+  // One claim per person: a unique person_id makes concurrent claims safe;
+  // Postgres unique indexes allow multiple NULLs, so unclaimed sessions coexist.
+  @@unique([person_id])
   @@index([house_id])
   @@map("session")
 }
