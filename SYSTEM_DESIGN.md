@@ -308,7 +308,7 @@ Start every session with: *"Read AGENTS.md, CONTEXT.md and SYSTEM_DESIGN.md befo
 | 6 Dec | Swap check first, then demo house, then history and recorded months | Housemates answer round 1; demo works in a private window; T14-T16 pass |
 | 7 Dec | Fixes, README, evidence, video, submit | Submitted at night |
 
-If late, cut in this order: change log, print view, BM toggle, WhatsApp text, recorded months, `up5`, replace link. Keep the report, swap check, demo, month close and a basic history page.
+If late, cut in this order: change log, print view, BM toggle, WhatsApp text, recorded months, replace link. Keep `up5`: the real house uses it (decided 2 Dec). Keep the report, swap check, demo, month close and a basic history page.
 
 ## 10. Risks
 
@@ -326,4 +326,3 @@ If late, cut in this order: change log, print view, BM toggle, WhatsApp text, re
 - The new-tenant fee: amount, reason, end date
 - How the current combined rent amount is worked out
 - The AC gap and rent adjustments the house wants
-- Whether the house keeps rounding up to 5 sen
