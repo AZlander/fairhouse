@@ -1,0 +1,25 @@
+// FairHouse Prisma schema.
+// Money is integer sen. Only the `house` table exists at this stage
+// (SYSTEM_DESIGN.md section 4); other tables are added on 4 Dec.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model house {
+  id            String    @id @default(cuid())
+  name          String
+  link_hash     String    @unique
+  recovery_hash String    @unique
+  rounding      String    @default("exact") // "exact" or "up5"
+  is_demo       Boolean   @default(false)
+  expires_at    DateTime? // demo houses only
+  created_at    DateTime  @default(now())
+
+  @@map("house")
+}
