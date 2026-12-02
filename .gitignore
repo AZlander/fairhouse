@@ -52,3 +52,4 @@ src/generated/prisma
 
 # Local design guide (third-party text, not part of the repo)
 DESIGN_GUIDE.md
+gui-test-screenshots/
