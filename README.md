@@ -76,6 +76,10 @@ Prerequisites: Node.js 22+ and a PostgreSQL database.
   ecosystem, [Prisma](https://www.prisma.io), the `pg` PostgreSQL driver,
   [TypeScript](https://www.typescriptlang.org), and the Geist font bundled
   with create-next-app.
+- UI: [Tailwind CSS](https://tailwindcss.com) and
+  [shadcn/ui](https://ui.shadcn.com). Typeface:
+  [IBM Plex Sans](https://www.ibm.com/plex/) under the SIL Open Font
+  License, served via next/font.
 - Testing: [Vitest](https://vitest.dev) for the fairness-engine tests and
   [fast-check](https://github.com/dubzzz/fast-check) for property-based
   testing.
