@@ -21,6 +21,8 @@ A parent `CLAUDE.md` in the home folder describes **Grove**, an unrelated Androi
 6. Keep git history intact: no squashing, force-pushing or backdating.
 7. Credit third-party libraries and assets in the README.
 8. Do not edit `terms.pdf`, `Additional Information.md` or `Rough Idea (bill splitter).md`.
+9. Never expose the database to the internet (no public TCP domain), and never add maintenance or admin routes, or run shell commands from a route. If production needs fixing, stop and ask the builder first.
+10. Before saying a screen looks right, check it on a phone-sized viewport of the live URL.
 
 ## Stack
 
