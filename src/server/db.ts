@@ -1,21 +1,21 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@/generated/prisma/client";
 
-const url = process.env.DATABASE_URL;
+// Created lazily so importing this module never requires DATABASE_URL;
+// the build's page-data collection must not open a database connection.
+const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
-if (!url) {
-  throw new Error("DATABASE_URL is not set");
-}
+export function getPrisma(): PrismaClient {
+  if (globalForPrisma.prisma) {
+    return globalForPrisma.prisma;
+  }
 
-const createPrismaClient = () => {
+  const url = process.env.DATABASE_URL;
+  if (!url) {
+    throw new Error("DATABASE_URL is not set");
+  }
+
   const adapter = new PrismaPg({ connectionString: url });
-  return new PrismaClient({ adapter });
-};
-
-const globalForPrisma = globalThis as unknown as { prisma?: ReturnType<typeof createPrismaClient> };
-
-export const prisma = globalForPrisma.prisma ?? createPrismaClient();
-
-if (process.env.NODE_ENV !== "production") {
-  globalForPrisma.prisma = prisma;
+  globalForPrisma.prisma = new PrismaClient({ adapter });
+  return globalForPrisma.prisma;
 }
