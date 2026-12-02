@@ -1,13 +1,57 @@
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme {
+  --color-paper: #fbfbf8;
+  --color-ink: #1f1f1d;
+  --color-ledger: #1b6e53;
+  --color-ledger-dark: #14543f;
+  --color-receipt-grey: #8a8a82;
+  --color-secondary-text: #6b6b64;
+  --color-hairline: #e3e3dc;
+  --color-error: #b3261e;
+  --color-amber: #9a6b00;
+  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+:root {
+  color-scheme: light;
+  /* FairHouse receipt palette mapped onto shadcn tokens */
+  --background: #fbfbf8; /* paper */
+  --foreground: #1f1f1d; /* ink */
+  --card: #ffffff;
+  --card-foreground: #1f1f1d;
+  --popover: #ffffff;
+  --popover-foreground: #1f1f1d;
+  --primary: #1b6e53; /* ledger green */
+  --primary-foreground: #fbfbf8;
+  --secondary: #f1f1ec;
+  --secondary-foreground: #1f1f1d;
+  --muted: #f1f1ec;
+  --muted-foreground: #6b6b64; /* secondary text, 4.5:1 on paper */
+  --accent: #eef3f0;
+  --accent-foreground: #14543f;
+  --destructive: #b3261e;
+  --border: #e3e3dc; /* hairline */
+  --input: #e3e3dc;
+  --ring: #1b6e53;
+  --chart-1: #1b6e53;
+  --chart-2: #6b6b64;
+  --chart-3: #9a6b00;
+  --chart-4: #b3261e;
+  --chart-5: #8a8a82;
+  --radius: 0.375rem; /* receipts are barely rounded */
+  --sidebar: #f7f7f3;
+  --sidebar-foreground: #1f1f1d;
+  --sidebar-primary: #1b6e53;
+  --sidebar-primary-foreground: #fbfbf8;
+  --sidebar-accent: #eef3f0;
+  --sidebar-accent-foreground: #14543f;
+  --sidebar-border: #e3e3dc;
+  --sidebar-ring: #1b6e53;
 }
 
 html {
@@ -24,9 +68,10 @@ body {
   min-height: 100%;
   display: flex;
   flex-direction: column;
-  color: var(--foreground);
-  background: var(--background);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -42,8 +87,68 @@ a {
   text-decoration: none;
 }
 
-@media (prefers-color-scheme: dark) {
+/* Receipt dotted rule between groups */
+.rule-dotted {
+  border-bottom: 1px dotted var(--color-receipt-grey);
+}
+
+/* Tabular figures for all money */
+.tnum {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+@theme inline {
+  --font-heading: var(--font-sans);
+  --font-sans: var(--font-sans);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
   html {
-    color-scheme: dark;
+    @apply font-sans;
   }
 }
