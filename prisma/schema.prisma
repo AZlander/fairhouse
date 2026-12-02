@@ -1,6 +1,7 @@
-// FairHouse Prisma schema.
-// Money is integer sen. Only the `house` table exists at this stage
-// (SYSTEM_DESIGN.md section 4); other tables are added on 4 Dec.
+// FairHouse Prisma schema (SYSTEM_DESIGN.md section 4).
+// Money is integer sen. Percents are basis points (10000 = 100%).
+// Months are text YYYY-MM. Never add columns for bank accounts, DuitNow
+// IDs, payment QR codes, identity cards, emails or phone numbers.
 
 generator client {
   provider = "prisma-client"
@@ -21,5 +22,244 @@ model house {
   expires_at    DateTime? // demo houses only
   created_at    DateTime  @default(now())
 
+  places          place[]
+  people          person[]
+  sessions        session[]
+  rent_adjustment rent_adjustment[]
+  bills           bill[]
+  fees            fee[]
+  payments        payment[]
+  house_months    house_month[]
+  audit_events    audit_event[]
+  swap_rounds     swap_round[]
+
   @@map("house")
+}
+
+model place {
+  id       String @id @default(cuid())
+  house_id String
+  label    String
+  has_ac   Boolean @default(false)
+  sort     Int     @default(0)
+
+  house          house           @relation(fields: [house_id], references: [id], onDelete: Cascade)
+  occupancies    occupancy[]
+  adjustments    rent_adjustment[]
+  swap_choices   swap_choice[]
+
+  @@index([house_id])
+  @@map("place")
+}
+
+model person {
+  id       String  @id @default(cuid())
+  house_id String
+  nickname String
+  sort     Int     @default(0)
+  active   Boolean @default(true)
+
+  house       house        @relation(fields: [house_id], references: [id], onDelete: Cascade)
+  occupancies occupancy[]
+  bill_members bill_member[]
+  bill_shares  bill_share[]
+  sessions     session[]
+  fees         fee[]
+  payments     payment[]
+  swap_choices swap_choice[]
+
+  @@unique([house_id, nickname])
+  @@index([house_id])
+  @@map("person")
+}
+
+model occupancy {
+  id         String  @id @default(cuid())
+  house_id   String
+  person_id  String
+  place_id   String
+  from_month String  // YYYY-MM
+  to_month   String? // null = still living there
+
+  person person @relation(fields: [person_id], references: [id], onDelete: Cascade)
+  place  place  @relation(fields: [place_id], references: [id], onDelete: Cascade)
+
+  @@index([house_id])
+  @@index([person_id])
+  @@map("occupancy")
+}
+
+model session {
+  id         String    @id @default(cuid())
+  house_id   String
+  token_hash String    @unique
+  person_id  String? // null = link holder, no name claimed yet
+  is_manager Boolean   @default(false)
+  expires_at DateTime
+
+  house         house         @relation(fields: [house_id], references: [id], onDelete: Cascade)
+  person        person?       @relation(fields: [person_id], references: [id])
+  payments      payment[]
+  audit_events  audit_event[]
+
+  @@index([house_id])
+  @@map("session")
+}
+
+model rent_adjustment {
+  id         String @id @default(cuid())
+  house_id   String
+  place_id   String
+  amount_sen Int    // signed, per person
+  from_month String // YYYY-MM
+
+  house house @relation(fields: [house_id], references: [id], onDelete: Cascade)
+  place place @relation(fields: [place_id], references: [id], onDelete: Cascade)
+
+  @@index([house_id])
+  @@index([place_id, from_month])
+  @@map("rent_adjustment")
+}
+
+model bill {
+  id         String  @id @default(cuid())
+  house_id   String
+  month      String  // YYYY-MM
+  type       String  // rent, electricity, water, wifi, groceries, other
+  label      String
+  amount_sen Int // > 0
+  method     String  // equal, adjusted, pools, gap, percent, custom, record
+  config     Json
+  version    Int     @default(1)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  house    house         @relation(fields: [house_id], references: [id], onDelete: Cascade)
+  members  bill_member[]
+  shares   bill_share[]
+
+  @@index([house_id, month])
+  @@map("bill")
+}
+
+model bill_member {
+  bill_id    String
+  person_id  String
+  percent_bp Int? // percent method only
+  custom_sen Int? // custom method only
+
+  bill    bill   @relation(fields: [bill_id], references: [id], onDelete: Cascade)
+  person  person @relation(fields: [person_id], references: [id], onDelete: Cascade)
+
+  @@id([bill_id, person_id])
+  @@map("bill_member")
+}
+
+model bill_share {
+  bill_id    String
+  person_id  String
+  amount_sen Int
+  lines      Json // structured "Why do I pay this?" lines
+
+  bill    bill   @relation(fields: [bill_id], references: [id], onDelete: Cascade)
+  person  person @relation(fields: [person_id], references: [id], onDelete: Cascade)
+
+  @@id([bill_id, person_id])
+  @@map("bill_share")
+}
+
+model fee {
+  id         String  @id @default(cuid())
+  house_id   String
+  person_id  String
+  label      String
+  amount_sen Int // > 0
+  from_month String  // YYYY-MM
+  to_month   String? // null = ongoing
+
+  house  house  @relation(fields: [house_id], references: [id], onDelete: Cascade)
+  person person @relation(fields: [person_id], references: [id], onDelete: Cascade)
+
+  @@index([house_id])
+  @@map("fee")
+}
+
+model payment {
+  id                String   @id @default(cuid())
+  house_id          String
+  month             String   // YYYY-MM
+  person_id         String
+  amount_sen        Int // > 0
+  marked_at         DateTime @default(now())
+  marked_by_session String
+
+  house   house   @relation(fields: [house_id], references: [id], onDelete: Cascade)
+  person  person  @relation(fields: [person_id], references: [id], onDelete: Cascade)
+  session session @relation(fields: [marked_by_session], references: [id])
+
+  @@index([house_id, month])
+  @@map("payment")
+}
+
+model house_month {
+  id         String   @id @default(cuid())
+  house_id   String
+  month      String   // YYYY-MM
+  source     String   // "live" or "recorded"
+  status     String   // "open" or "closed"
+  complete   Boolean? // recorded months only
+  note       String?
+  report     Json?    // frozen copy when closed
+  closed_at  DateTime?
+
+  house house @relation(fields: [house_id], references: [id], onDelete: Cascade)
+
+  @@unique([house_id, month])
+  @@map("house_month")
+}
+
+model audit_event {
+  id         String   @id @default(cuid())
+  house_id   String
+  month      String?  // YYYY-MM
+  session_id String?
+  action     String
+  before     Json?
+  after      Json?
+  created_at DateTime @default(now())
+
+  house   house    @relation(fields: [house_id], references: [id], onDelete: Cascade)
+  session session? @relation(fields: [session_id], references: [id])
+
+  @@index([house_id, month])
+  @@map("audit_event")
+}
+
+model swap_round {
+  id         String   @id @default(cuid())
+  house_id   String
+  month      String   // YYYY-MM
+  number     Int
+  status     String   // "open" or "closed"
+  prices     Json // frozen prices when opened
+  created_at DateTime @default(now())
+
+  house   house         @relation(fields: [house_id], references: [id], onDelete: Cascade)
+  choices swap_choice[]
+
+  @@index([house_id, month])
+  @@map("swap_round")
+}
+
+model swap_choice {
+  round_id  String
+  person_id String
+  place_id  String
+
+  round    swap_round @relation(fields: [round_id], references: [id], onDelete: Cascade)
+  place    place      @relation(fields: [place_id], references: [id])
+  person   person     @relation(fields: [person_id], references: [id], onDelete: Cascade)
+
+  @@id([round_id, person_id])
+  @@map("swap_choice")
 }
