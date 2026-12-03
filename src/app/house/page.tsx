@@ -6,6 +6,7 @@ import Link from "next/link";
 import { readSession } from "@/server/sessions";
 import { getPrisma } from "@/server/db";
 import { getMyMonthTotal } from "@/server/report";
+import { hasOpenRound } from "@/server/swap";
 import { buttonVariants } from "@/components/ui/button";
 
 export const instant = false;
@@ -45,7 +46,7 @@ export default async function HousePage({
   const selected = month && /^\d{4}-\d{2}$/.test(month) ? month : currentMonth();
 
   const prisma = getPrisma();
-  const [house, person, myTotal] = await Promise.all([
+  const [house, person, myTotal, openRoundId] = await Promise.all([
     prisma.house.findFirst({
       where: { id: session.houseId },
       select: { name: true },
@@ -59,6 +60,7 @@ export default async function HousePage({
     session.personId
       ? getMyMonthTotal(session.houseId, selected, session.personId)
       : Promise.resolve(null),
+    hasOpenRound(session.houseId, selected),
   ]);
 
   return (
@@ -113,6 +115,17 @@ export default async function HousePage({
         </form>
       </div>
 
+      {openRoundId && (
+        <div className="rule-dotted mt-4 pt-4">
+          <Link
+            href={`/house/swap?month=${selected}`}
+            className="inline-block text-base font-medium text-ledger underline"
+          >
+            A swap check is open — have your say
+          </Link>
+        </div>
+      )}
+
       <nav className="mt-8 space-y-3">
         <Link
           href={`/house/bills?month=${selected}`}
@@ -125,6 +138,12 @@ export default async function HousePage({
           className={`${buttonVariants({ variant: "outline", size: "lg" })} flex h-12 w-full items-center justify-start px-4 text-base`}
         >
           Report
+        </Link>
+        <Link
+          href={`/house/swap?month=${selected}`}
+          className={`${buttonVariants({ variant: "outline", size: "lg" })} flex h-12 w-full items-center justify-start px-4 text-base`}
+        >
+          Swap check
         </Link>
         {session.personId === null && (
           <Link
