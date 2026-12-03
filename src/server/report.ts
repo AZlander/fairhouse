@@ -97,6 +97,8 @@ export async function getMonthReport(
   }
 
   // Open month: load stored shares, fees and payments; build via engine.
+  // A reopened month carries its note ("Reopened on <date>").
+  const reopenedNote = houseMonth?.note ?? null;
   const bills = await prisma.bill.findMany({
     where: { house_id: houseId, month },
     orderBy: { created_at: "asc" },
@@ -198,7 +200,7 @@ export async function getMonthReport(
     month,
     status: "open",
     closedAt: null,
-    reopenedAt: null,
+    reopenedAt: reopenedNote,
     people: report.people.map((p) => ({
       personId: p.personId,
       nickname: nicknames[p.personId] ?? p.personId,

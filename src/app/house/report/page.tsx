@@ -157,7 +157,11 @@ function ReportBody() {
       {view.status === "closed" ? (
         <p className="mt-2 text-sm text-secondary-text">
           Closed{view.closedAt ? ` on ${new Date(view.closedAt).toLocaleDateString()}` : ""}
-          {view.reopenedAt ? ` · Reopened on ${new Date(view.reopenedAt).toLocaleDateString()}` : ""}
+          {view.reopenedAt ? `, then reopened` : ""}
+        </p>
+      ) : view.reopenedAt ? (
+        <p className="mt-2 text-sm text-secondary-text">
+          Reopened, may change
         </p>
       ) : (
         <p className="mt-2 text-sm text-secondary-text">Open, may change</p>
