@@ -115,6 +115,38 @@ function ReportBody() {
     load();
   }
 
+  async function closeMonth() {
+    const res = await fetch(`/api/months/${month}/close`, { method: "POST" });
+    const data = await res.json();
+    if (!res.ok) {
+      alert(data.message ?? "Could not close the month");
+      return;
+    }
+    const unpaidList: string[] = data.unpaid ?? [];
+    if (unpaidList.length > 0) {
+      const proceed = confirm(
+        `Not paid yet: ${unpaidList.join(", ")}. Close the month anyway?`
+      );
+      if (!proceed) {
+        // The month is already closed by the API; reopen immediately.
+        await fetch(`/api/months/${month}/reopen`, { method: "POST" });
+        return;
+      }
+    }
+    load();
+  }
+
+  async function reopenMonth() {
+    if (!confirm("Reopen this month? It will be recalculated with current rules.")) return;
+    const res = await fetch(`/api/months/${month}/reopen`, { method: "POST" });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      alert(data.message ?? "Could not reopen the month");
+      return;
+    }
+    load();
+  }
+
   return (
     <main className="mx-auto w-full max-w-md px-6 pb-16 pt-16">
       <div className="flex items-baseline justify-between">
@@ -302,6 +334,27 @@ function ReportBody() {
       </section>
 
       <div className="mt-8">
+        {view.manager && view.status === "open" && (
+          <button
+            type="button"
+            className="min-h-12 w-full rounded-md border border-hairline px-4 text-base font-medium active:bg-muted"
+            onClick={closeMonth}
+          >
+            Close this month
+          </button>
+        )}
+        {view.manager && view.status === "closed" && (
+          <button
+            type="button"
+            className="min-h-12 w-full rounded-md border border-hairline px-4 text-base font-medium active:bg-muted"
+            onClick={reopenMonth}
+          >
+            Reopen this month
+          </button>
+        )}
+      </div>
+
+      <div className="mt-4">
         <Link href={`/house?month=${month}`} className="underline">
           Back to my house
         </Link>
