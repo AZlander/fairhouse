@@ -93,3 +93,64 @@ describe.skipIf(!dbAvailable)("claim race", () => {
     });
   });
 });
+
+// Recovery: using the code deletes every other manager session in the
+// house (a lost phone loses manager access) and moves the name over.
+describe.skipIf(!dbAvailable)("manager recovery", () => {
+  it("recovery deletes other manager sessions and keeps the name", async () => {
+    const prisma = getTestPrisma();
+    const house = await prisma.house.create({
+      data: {
+        name: "Recovery Test House",
+        link_hash: "rec-" + Math.random().toString(36).slice(2),
+        recovery_hash: "rec-" + Math.random().toString(36).slice(2),
+      },
+    });
+    const person = await prisma.person.create({
+      data: { house_id: house.id, nickname: "Boss", sort: 0 },
+    });
+    // Old manager phone with the name claimed.
+    const oldSession = await prisma.session.create({
+      data: {
+        house_id: house.id,
+        token_hash: "rec-" + Math.random().toString(36).slice(2),
+        is_manager: true,
+        person_id: person.id,
+        expires_at: new Date(Date.now() + 3600_000),
+      },
+    });
+    // A member session that must survive.
+    const memberSession = await prisma.session.create({
+      data: {
+        house_id: house.id,
+        token_hash: "rec-" + Math.random().toString(36).slice(2),
+        is_manager: false,
+        expires_at: new Date(Date.now() + 3600_000),
+      },
+    });
+    // New manager session (as recovery would create).
+    const newSession = await prisma.session.create({
+      data: {
+        house_id: house.id,
+        token_hash: "rec-" + Math.random().toString(36).slice(2),
+        is_manager: true,
+        expires_at: new Date(Date.now() + 3600_000),
+      },
+    });
+
+    const { recoverManagerSession } = await import("../../src/server/houses");
+    await recoverManagerSession(house.id, newSession.id);
+
+    // Old manager phone: deleted.
+    const oldStill = await prisma.session.findUnique({ where: { id: oldSession.id } });
+    expect(oldStill).toBeNull();
+    // Member session untouched.
+    const memberStill = await prisma.session.findUnique({ where: { id: memberSession.id } });
+    expect(memberStill).not.toBeNull();
+    // The name moved to the new session.
+    const fresh = await prisma.session.findUnique({ where: { id: newSession.id } });
+    expect(fresh?.person_id).toBe(person.id);
+
+    await prisma.house.delete({ where: { id: house.id } });
+  });
+});
