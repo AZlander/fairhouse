@@ -1,7 +1,10 @@
 // Acceptance test T9 from SYSTEM_DESIGN.md 5.7:
 // month of T1 + T2 + T5 + T7 + T8 with a RM20 fee on C.
+// Shares are computed once by the engine's split (as they would be when a
+// bill is saved), then fed to buildReport as stored shares.
 import { describe, expect, it } from "vitest";
-import { buildReport } from "../src/engine/report";
+import { buildReport, type StoredShare } from "../src/engine/report";
+import { splitBill } from "../src/engine/split";
 import {
   electricityPools,
   equalBill,
@@ -26,12 +29,38 @@ function t9Inputs(rounding: "exact" | "up5") {
   return { bills, fees, payments, rounding };
 }
 
+function storedSharesFor(rounding: "exact" | "up5"): StoredShare[] {
+  const out: StoredShare[] = [];
+  const bills = t9Inputs(rounding).bills;
+  for (const bill of bills) {
+    const result = splitBill({
+      bill,
+      members: bill.members,
+      places,
+      people: persons,
+      rounding,
+    });
+    if (!result.ok) throw new Error("split failed in test setup");
+    for (const s of result.shares) {
+      out.push({
+        billId: bill.type,
+        billLabel: bill.type,
+        billType: bill.type,
+        personId: s.personId,
+        amountSen: s.amountSen,
+        lines: s.lines,
+      });
+    }
+  }
+  return out;
+}
+
 describe("T9: month report", () => {
   it("gives 301.78, 301.77, 277.60, 257.60, 264.26; total 1,403.01", () => {
     const report = buildReport(t9Inputs("exact"), {
-      members,
-      places,
       people: persons,
+      storedShares: storedSharesFor("exact"),
+      surplusSen: 0,
     });
     expect(report.ok).toBe(true);
     if (!report.ok) return;

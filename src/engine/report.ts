@@ -1,70 +1,56 @@
-// Month report from SYSTEM_DESIGN.md 5.5.
-import { splitBill } from "./split";
+// Month report from SYSTEM_DESIGN.md 5.5. The report uses STORED share
+// amounts and lines (bill_share rows); it only adds them up with fees and
+// payments. Shares are computed once when a bill is saved or recalculated,
+// so the number and its "Why" lines always match. Never recompute here.
 import type {
-  Bill,
-  EngineError,
   Fee,
+  Line,
   Payment,
   Person,
-  Place,
   Report,
   ReportInput,
 } from "./types";
-import { Member } from "./types";
+
+export type StoredShare = {
+  billId: string;
+  billLabel: string;
+  billType: string;
+  personId: string;
+  amountSen: number;
+  lines: Line[];
+};
 
 export type ReportContext = {
-  members: Member[];
-  places: Place[];
   people: Person[];
+  storedShares: StoredShare[];
+  surplusSen: number;
 };
 
 export function buildReport(
   input: ReportInput,
   context: ReportContext
 ): Report {
-  const { bills, fees, payments, rounding } = input;
-  const { members, places, people } = context;
+  const { bills, fees, payments } = input;
+  const { people, storedShares, surplusSen } = context;
 
-  const personIds = new Set(people.map((p) => p.id));
   const sharesByPerson = new Map<string, number>();
-  const linesByPerson = new Map<string, unknown[]>();
-  let surplusSen = 0;
-  let anyError: EngineError | null = null;
-
-  for (const bill of bills) {
-    const billMembers: Member[] = bill.members.filter((m) =>
-      members.some((x) => x.personId === m.personId)
+  for (const share of storedShares) {
+    sharesByPerson.set(
+      share.personId,
+      (sharesByPerson.get(share.personId) ?? 0) + share.amountSen
     );
-    const result = splitBill({
-      bill,
-      members: billMembers.length > 0 ? billMembers : members,
-      places,
-      people,
-      rounding,
-    });
-    if (!result.ok) {
-      anyError = result.error;
-      break;
-    }
-    for (const share of result.shares) {
-      sharesByPerson.set(
-        share.personId,
-        (sharesByPerson.get(share.personId) ?? 0) + share.amountSen
-      );
-    }
-    if (result.surplusSen !== undefined) {
-      surplusSen += result.surplusSen;
-    }
-  }
-
-  if (anyError) {
-    return { ok: false, error: anyError };
   }
 
   const feesByPerson = new Map<string, number>();
-  const feeLinesByPerson = new Map<string, Array<{ label: string; amountSen: number }>>();
+  const feeLinesByPerson = new Map<
+    string,
+    Array<{ label: string; amountSen: number }>
+  >();
   for (const fee of fees) {
-    feesByPerson.set(fee.personId, (feesByPerson.get(fee.personId) ?? 0) + fee.amountSen);
+    feesByPerson.set(
+      fee.personId,
+      (feesByPerson.get(fee.personId) ?? 0) + fee.amountSen
+    );
     const list = feeLinesByPerson.get(fee.personId) ?? [];
     list.push({ label: fee.label, amountSen: fee.amountSen });
     feeLinesByPerson.set(fee.personId, list);
@@ -78,21 +64,21 @@ export function buildReport(
     );
   }
 
-  const personReports = [...personIds].map((personId) => {
-    const shareTotal = sharesByPerson.get(personId) ?? 0;
-    const feeTotal = feesByPerson.get(personId) ?? 0;
-    const paid = paidByPerson.get(personId) ?? 0;
+  const personReports = people.map((p) => {
+    const shareTotal = sharesByPerson.get(p.id) ?? 0;
+    const feeTotal = feesByPerson.get(p.id) ?? 0;
+    const paid = paidByPerson.get(p.id) ?? 0;
     return {
-      personId,
+      personId: p.id,
       dueSen: shareTotal + feeTotal,
       paidSen: paid,
       balanceSen: shareTotal + feeTotal - paid,
-      feeLines: feeLinesByPerson.get(personId) ?? [],
+      feeLines: feeLinesByPerson.get(p.id) ?? [],
     };
   });
 
   const billsTotal = bills.reduce(
-    (sum, b: Bill) => sum + b.amountSen,
+    (sum, b: { amountSen: number }) => sum + b.amountSen,
     0
   );
   const sharesTotal = [...sharesByPerson.values()].reduce(
