@@ -1,0 +1,300 @@
+// Demo house service (section 6 "Judge"). Each visitor gets a fresh
+// private copy of the invented five-person house from 5.7, built through
+// the real services: bills via the engine, closeMonth for the closed
+// month, the real swap round flow. Expires after 7 days. All people and
+// amounts are invented.
+import { getPrisma } from "./db";
+import { generateToken, hashToken } from "./crypto";
+import { ApiError } from "./api";
+import { createPlace, createPerson, setOccupancy, setAdjustment, createFee } from "./setup";
+import { createBill } from "./bills";
+import { closeMonth } from "./months";
+import { openSwapRound, saveChoice, closeSwapRound } from "./swap";
+
+const RM = (ringgit: number) => Math.round(ringgit * 100);
+
+export const DEMO_MAX_HOUSES = 500;
+
+// A month where everyone answers "own place": shows the agreement label.
+function demoMonths(): string[] {
+  const now = new Date();
+  const fmt = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  const thisMonth = fmt(now);
+  now.setMonth(now.getMonth() - 1);
+  const lastMonth = fmt(now);
+  now.setMonth(now.getMonth() - 1);
+  const beforeLast = fmt(now);
+  // Recorded month: two back. Closed: one back. Open: current.
+  return [beforeLast, lastMonth, thisMonth];
+}
+
+export async function createDemoHouse(): Promise<{
+  houseId: string;
+  sessionToken: string;
+}> {
+  const prisma = getPrisma();
+
+  // Housekeeping: delete expired demos, then enforce the cap by deleting
+  // the oldest.
+  await prisma.house.deleteMany({
+    where: { is_demo: true, expires_at: { lt: new Date() } },
+  });
+  const demoCount = await prisma.house.count({ where: { is_demo: true } });
+  if (demoCount >= DEMO_MAX_HOUSES) {
+    const oldest = await prisma.house.findFirst({
+      where: { is_demo: true },
+      orderBy: { created_at: "asc" },
+      select: { id: true },
+    });
+    if (oldest) {
+      await prisma.house.delete({ where: { id: oldest.id } });
+    }
+  }
+
+  const linkToken = generateToken();
+  const recoveryCode = generateToken();
+  const [recordedMonth, closedMonth, openMonth] = demoMonths();
+
+  const house = await prisma.house.create({
+    data: {
+      name: "Demo House",
+      link_hash: hashToken(linkToken),
+      recovery_hash: hashToken(recoveryCode),
+      rounding: "exact",
+      is_demo: true,
+      expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+    },
+  });
+  const houseId = house.id;
+
+  // Invented people (5.7 shape: Master AC x2, Regular x2, Single).
+  const people: Record<string, string> = {};
+  for (const name of ["Aina", "Ben", "Chong", "Divya", "Ezra"]) {
+    people[name] = (await createPerson(houseId, { nickname: name })).id;
+  }
+  const places = {
+    master: await createPlace(houseId, { label: "Master room", hasAc: true }),
+    regular: await createPlace(houseId, { label: "Regular room", hasAc: false }),
+    single: await createPlace(houseId, { label: "Single room", hasAc: false }),
+  };
+
+  const occupancyFrom = beforeLastSafe(recordedMonth);
+  for (const [name, place] of [
+    ["Aina", places.master],
+    ["Ben", places.master],
+    ["Chong", places.regular],
+    ["Divya", places.regular],
+    ["Ezra", places.single],
+  ] as const) {
+    await setOccupancy(houseId, {
+      personId: people[name],
+      placeId: place.id,
+      fromMonth: occupancyFrom,
+    });
+  }
+
+  await setAdjustment(houseId, {
+    placeId: places.master.id,
+    amountSen: RM(20),
+    fromMonth: occupancyFrom,
+  });
+  await setAdjustment(houseId, {
+    placeId: places.single.id,
+    amountSen: RM(-10),
+    fromMonth: occupancyFrom,
+  });
+
+  const all = Object.values(people);
+
+  // Closed month: full T9-style month, closed via the real closeMonth.
+  await createBill(houseId, {
+    month: closedMonth,
+    type: "rent",
+    label: "Rent",
+    amountSen: RM(1000),
+    method: "adjusted",
+    memberIds: all,
+    config: {},
+  });
+  await createBill(houseId, {
+    month: closedMonth,
+    type: "electricity",
+    label: "Electricity",
+    amountSen: RM(150),
+    method: "pools",
+    memberIds: all,
+    config: { sharedBp: 4000, acBp: 3000, nonacBp: 3000 },
+  });
+  await createBill(houseId, {
+    month: closedMonth,
+    type: "water",
+    label: "Water",
+    amountSen: RM(63.01),
+    method: "equal",
+    memberIds: all,
+    config: {},
+  });
+  await createBill(houseId, {
+    month: closedMonth,
+    type: "groceries",
+    label: "Groceries",
+    amountSen: RM(50),
+    method: "equal",
+    memberIds: [people.Aina, people.Ben, people.Ezra],
+    config: {},
+  });
+  await createBill(houseId, {
+    month: closedMonth,
+    type: "wifi",
+    label: "Wifi",
+    amountSen: RM(120),
+    method: "equal",
+    memberIds: all,
+    config: {},
+  });
+  await createFee(houseId, {
+    personId: people.Chong,
+    label: "New-tenant fee",
+    amountSen: RM(20),
+    fromMonth: closedMonth,
+  });
+  // The manager session first, so seed payments can reference it.
+  const managerSessionId = (
+    await prisma.session.create({
+      data: {
+        house_id: houseId,
+        token_hash: "demo-" + generateToken(),
+        is_manager: true,
+        expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      },
+    })
+  ).id;
+
+  // Mark everyone paid their exact due in the closed month, via the report.
+  const { getMonthReport } = await import("./report");
+  const reportBefore = await getMonthReport(houseId, closedMonth, null, true);
+  for (const person of reportBefore.people) {
+    await prisma.payment.create({
+      data: {
+        house_id: houseId,
+        month: closedMonth,
+        person_id: person.personId,
+        amount_sen: person.dueSen,
+        marked_by_session: managerSessionId,
+      },
+    });
+  }
+  // A closed swap round on the closed month: everyone picked their own.
+  const round = await openSwapRound(houseId, closedMonth, []);
+  for (const [name, place] of [
+    ["Aina", places.master],
+    ["Ben", places.master],
+    ["Chong", places.regular],
+    ["Divya", places.regular],
+    ["Ezra", places.single],
+  ] as const) {
+    await saveChoice(houseId, round.id, people[name], place.id);
+  }
+  await closeSwapRound(houseId, round.id);
+
+  await closeMonth(houseId, managerSessionId, closedMonth);
+
+  // Open month: an open bill set, partially paid.
+  await createBill(houseId, {
+    month: openMonth,
+    type: "rent",
+    label: "Rent",
+    amountSen: RM(1300),
+    method: "adjusted",
+    memberIds: all,
+    config: {},
+  });
+  await createBill(houseId, {
+    month: openMonth,
+    type: "electricity",
+    label: "Electricity",
+    amountSen: RM(150),
+    method: "pools",
+    memberIds: all,
+    config: { sharedBp: 4500, acBp: 2000, nonacBp: 3500 },
+  });
+  await createBill(houseId, {
+    month: openMonth,
+    type: "water",
+    label: "Water",
+    amountSen: RM(65.4),
+    method: "equal",
+    memberIds: all,
+    config: {},
+  });
+
+  // Recorded month: typed-in totals only, no shares (a bit incomplete to
+  // show the "Incomplete record" state; bills and two payments typed in).
+  await prisma.house_month.create({
+    data: {
+      house_id: houseId,
+      month: recordedMonth,
+      source: "recorded",
+      status: "open",
+      complete: false,
+      report: { billsTotalSen: RM(500), payments: { Aina: RM(100) } } as unknown as object,
+    },
+  });
+
+  // The demo session: manager view by default.
+  const sessionToken = generateToken();
+  await prisma.session.create({
+    data: {
+      house_id: houseId,
+      token_hash: hashToken(sessionToken),
+      is_manager: true,
+      person_id: people.Aina,
+      expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+    },
+  });
+
+  return { houseId, sessionToken };
+}
+
+function beforeLastSafe(month: string): string {
+  // Occupancy starts at or before the earliest demo month.
+  const [y, m] = month.split("-").map(Number);
+  const d = new Date(Date.UTC(y, m - 2, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+// View-as: switch the demo session to a demo person (demo houses only).
+export async function demoViewAs(sessionId: string, personId: string): Promise<void> {
+  const prisma = getPrisma();
+  const session = await prisma.session.findUnique({ where: { id: sessionId } });
+  if (!session) throw new ApiError(401, "UNAUTHORIZED", "Open your house link first");
+
+  const house = await prisma.house.findUnique({ where: { id: session.house_id } });
+  if (!house?.is_demo) {
+    // Only demo houses allow view-as. Never for a real house.
+    throw new ApiError(403, "FORBIDDEN", "Only demo houses can view as someone else");
+  }
+
+  const person = await prisma.person.findFirst({
+    where: { id: personId, house_id: session.house_id },
+    select: { id: true },
+  });
+  if (!person) throw new ApiError(404, "NOT_FOUND", "Person not found");
+
+  // Demo houses have no real claims to protect; bind directly. Keep the
+  // manager right underneath: the session stays a manager session.
+  await prisma.session.update({
+    where: { id: sessionId },
+    data: { person_id: personId },
+  });
+}
+
+export async function isDemoHouse(houseId: string): Promise<boolean> {
+  const prisma = getPrisma();
+  const house = await prisma.house.findUnique({
+    where: { id: houseId },
+    select: { is_demo: true },
+  });
+  return house?.is_demo ?? false;
+}
