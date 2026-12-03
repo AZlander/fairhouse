@@ -81,7 +81,7 @@ describe.skipIf(!dbAvailable)("bill privacy (5.8)", () => {
   it("a claimed non-manager can list bills but sees no members (route strips them)", () => {
     const claimed = sessionOf({ personId: resident, isManager: false });
     const policy = billsListPolicy(claimed);
-    expect(policy.allowed).toBe(true);
+    if (!policy.allowed) throw new Error("claimed session should be allowed");
     expect(policy.includeMembers).toBe(false);
   });
 
