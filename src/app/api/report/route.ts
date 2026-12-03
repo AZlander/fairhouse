@@ -4,11 +4,14 @@ import { NextResponse } from "next/server";
 import { errorResponse, ApiError } from "@/server/api";
 import { getMonthReport, monthParam } from "@/server/report";
 import { readSession } from "@/server/sessions";
+import { refuseUnclaimed } from "@/server/policy";
 
 export async function GET(request: Request) {
   try {
     const session = await readSession();
     if (!session) throw new ApiError(401, "UNAUTHORIZED", "Open your house link first");
+    // Link holders without a name cannot see any report (section 5.8).
+    refuseUnclaimed(session);
 
     const month = new URL(request.url).searchParams.get("month") ?? "";
     const parsed = monthParam.safeParse(month);
