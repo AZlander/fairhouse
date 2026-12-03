@@ -1,9 +1,11 @@
-// House home (section 7): month picker and a simple home. Totals come on
-// 5 Dec. Shows the house name, who you are, and links to the main areas.
+// House home (section 7): month picker, my total as the hero number,
+// links to the main areas. Totals come from the report service, which
+// gets them from src/engine.
 import { connection } from "next/server";
 import Link from "next/link";
 import { readSession } from "@/server/sessions";
 import { getPrisma } from "@/server/db";
+import { getMyMonthTotal } from "@/server/report";
 import { buttonVariants } from "@/components/ui/button";
 
 export const instant = false;
@@ -11,6 +13,10 @@ export const instant = false;
 function currentMonth(): string {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function rm(sen: number): string {
+  return `RM${(sen / 100).toFixed(2)}`;
 }
 
 export default async function HousePage({
@@ -39,7 +45,7 @@ export default async function HousePage({
   const selected = month && /^\d{4}-\d{2}$/.test(month) ? month : currentMonth();
 
   const prisma = getPrisma();
-  const [house, person] = await Promise.all([
+  const [house, person, myTotal] = await Promise.all([
     prisma.house.findFirst({
       where: { id: session.houseId },
       select: { name: true },
@@ -50,6 +56,9 @@ export default async function HousePage({
           select: { nickname: true },
         })
       : Promise.resolve(null),
+    session.personId
+      ? getMyMonthTotal(session.houseId, selected, session.personId)
+      : Promise.resolve(null),
   ]);
 
   return (
@@ -59,6 +68,29 @@ export default async function HousePage({
         {person ? `You are ${person.nickname}` : "You have not picked a name yet"}
         {session.isManager ? " (manager)" : ""}
       </p>
+
+      {/* My total for the month: the hero number */}
+      {myTotal && (
+        <div className="rule-dotted mt-8 pt-6">
+          <p className="text-sm text-secondary-text">My total for {selected}</p>
+          <p className={`tnum mt-1 text-5xl font-semibold tracking-tight ${myTotal.balanceSen > 0 ? "text-amber" : "text-ledger"}`}>
+            {rm(myTotal.balanceSen)}
+          </p>
+          <p className="mt-2 text-sm text-secondary-text">
+            {myTotal.balanceSen > 0
+              ? "Not paid yet"
+              : myTotal.dueSen > 0
+                ? "Paid"
+                : "Nothing due this month"}
+          </p>
+          <Link
+            href={`/house/report?month=${selected}`}
+            className="mt-3 inline-block min-h-12 items-center text-base font-medium text-ledger underline"
+          >
+            See the report
+          </Link>
+        </div>
+      )}
 
       <div className="rule-dotted mt-8 pt-6">
         <form action="/house" method="get" className="flex items-end gap-3">
@@ -87,6 +119,12 @@ export default async function HousePage({
           className={`${buttonVariants({ variant: "outline", size: "lg" })} flex h-12 w-full items-center justify-start px-4 text-base`}
         >
           Bills
+        </Link>
+        <Link
+          href={`/house/report?month=${selected}`}
+          className={`${buttonVariants({ variant: "outline", size: "lg" })} flex h-12 w-full items-center justify-start px-4 text-base`}
+        >
+          Report
         </Link>
         {session.personId === null && (
           <Link
