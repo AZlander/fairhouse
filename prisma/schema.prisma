@@ -260,7 +260,7 @@ model swap_choice {
   place_id  String
 
   round    swap_round @relation(fields: [round_id], references: [id], onDelete: Cascade)
-  place    place      @relation(fields: [place_id], references: [id])
+  place    place      @relation(fields: [place_id], references: [id], onDelete: Cascade)
   person   person     @relation(fields: [person_id], references: [id], onDelete: Cascade)
 
   @@id([round_id, person_id])
