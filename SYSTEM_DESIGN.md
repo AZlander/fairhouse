@@ -171,7 +171,7 @@ Five people in order A-E. Master (AC): A, B. Regular: C, D. Single: E.
 | T11 | Percent totals 99.99%; custom 1 sen short; pools with no AC people | Each rejected |
 
 | T12 | Close T9's month, then change the Single adjustment to -30 | T9's report is unchanged |
-| T13 | Reopen it | Recalculates with -30; old report kept in `audit_event` |
+| T13 | Reopen it | Recalculates with -30: dues 305.78, 305.77, 281.60, 261.60, 248.26 (total still 1,403.01); old report kept in `audit_event` |
 | T14 | Recorded month: bills RM200, payments RM205, complete | Shows RM5.00 over; no shares, no "Why do I pay this?" |
 | T15 | Same month, marked incomplete | Shows "Incomplete record"; no over or short figure |
 | T16 | Person whose occupancy starts after that month | House totals only; individual amounts refused by the server |
