@@ -1,25 +1,19 @@
-// Server tests for the claim flow. Requires a local Postgres:
-//   DATABASE_URL=postgresql://postgres:postgres@localhost:5433/fairhouse
-// Skips automatically when no database is reachable, so the engine tests
-// always run.
+// Server tests for the claim flow. Uses TEST_DATABASE_URL only (never the
+// real DATABASE_URL); the whole file skips when TEST_DATABASE_URL is unset.
 import { beforeAll, afterAll, describe, expect, it } from "vitest";
 import { getPrisma } from "../../src/server/db";
 import { claimNickname } from "../../src/server/houses";
 
-process.env.DATABASE_URL ??= "postgresql://postgres:postgres@localhost:5433/fairhouse";
+const TEST_URL = process.env.TEST_DATABASE_URL;
+const dbAvailable = TEST_URL !== undefined;
 
-const dbAvailable = await (async () => {
-  try {
-    const prisma = getPrisma();
-    await prisma.house.count();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const getTestPrisma = () => {
+  process.env.DATABASE_URL = TEST_URL;
+  return getPrisma();
+};
 
 async function newSessionRow(houseId: string) {
-  const prisma = getPrisma();
+  const prisma = getTestPrisma();
   return prisma.session.create({
     data: {
       house_id: houseId,
@@ -35,7 +29,7 @@ describe.skipIf(!dbAvailable)("claim race", () => {
   let personId: string;
 
   beforeAll(async () => {
-    const prisma = getPrisma();
+    const prisma = getTestPrisma();
     const house = await prisma.house.create({
       data: {
         name: "Claim Race Test House",
@@ -51,7 +45,7 @@ describe.skipIf(!dbAvailable)("claim race", () => {
   });
 
   afterAll(async () => {
-    const prisma = getPrisma();
+    const prisma = getTestPrisma();
     await prisma.house.delete({ where: { id: houseId } });
   });
 
@@ -73,7 +67,7 @@ describe.skipIf(!dbAvailable)("claim race", () => {
     expect(rejection.reason).toMatchObject({ status: 409, code: "TAKEN" });
 
     // Exactly one session holds the person.
-    const prisma = getPrisma();
+    const prisma = getTestPrisma();
     const holders = await prisma.session.count({
       where: { house_id: houseId, person_id: personId },
     });
@@ -82,7 +76,7 @@ describe.skipIf(!dbAvailable)("claim race", () => {
 
   it("a claimed name rejects a later claim with the reset message", async () => {
     // Release the person from the previous test's winning session first.
-    const prisma = getPrisma();
+    const prisma = getTestPrisma();
     await prisma.session.updateMany({
       where: { house_id: houseId, person_id: personId },
       data: { person_id: null },
