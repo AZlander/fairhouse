@@ -40,6 +40,12 @@ export async function POST(request: Request) {
       })),
       surplusSen: result.surplusSen ?? null,
       acGapSen: result.acGapSen ?? null,
+      // Negative gap: with these percentages non-AC people pay more than
+      // AC people. A plain warning; saving is not blocked.
+      warning:
+        result.acGapSen !== undefined && result.acGapSen < 0
+          ? "With these percentages, people without AC pay more than people with AC."
+          : null,
     });
   } catch (e) {
     return errorResponse(e);

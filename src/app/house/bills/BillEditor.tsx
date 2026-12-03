@@ -24,6 +24,7 @@ type Preview = {
   shares: PreviewShare[];
   surplusSen: number | null;
   acGapSen: number | null;
+  warning: string | null;
 };
 
 const BILL_TYPES = [
@@ -327,6 +328,11 @@ export default function BillEditor({
         )}
         {preview && (
           <>
+            {preview.warning && (
+              <p role="alert" className="mt-2 rounded-md border border-amber/40 bg-amber/10 p-3 text-sm text-amber">
+                {preview.warning}
+              </p>
+            )}
             <ul className="mt-4 space-y-4">
               {preview.shares.map((s) => (
                 <li key={s.personId}>
