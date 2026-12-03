@@ -3,6 +3,17 @@
 import { beforeAll, afterAll, describe, expect, it } from "vitest";
 import { getPrisma } from "../../src/server/db";
 import { createBill, getBill, listBills, updateBill, deleteBill } from "../../src/server/bills";
+import {
+  deletePlace,
+  deactivatePerson,
+  setOccupancy,
+  setAdjustment,
+  deleteAdjustment,
+  endOccupancy,
+  createFee,
+  deleteFee,
+} from "../../src/server/setup";
+import { resetClaim } from "../../src/server/houses";
 
 const TEST_URL = process.env.TEST_DATABASE_URL;
 const dbAvailable = TEST_URL !== undefined;
@@ -101,5 +112,93 @@ describe.skipIf(!dbAvailable)("house scoping", () => {
     await expect(deleteBill(houseX.house.id, billY)).rejects.toMatchObject({
       status: 404,
     });
+  });
+
+  it("house X cannot delete house Y's place", async () => {
+    await expect(
+      deletePlace(houseX.house.id, houseY.place.id)
+    ).rejects.toMatchObject({ status: 404 });
+
+    // the place must still exist
+    const prisma = getTestPrisma();
+    const place = await prisma.place.findUnique({ where: { id: houseY.place.id } });
+    expect(place).not.toBeNull();
+  });
+
+  it("house X cannot remove or reset house Y's person", async () => {
+    await expect(
+      deactivatePerson(houseX.house.id, houseY.person.id)
+    ).rejects.toMatchObject({ status: 404 });
+
+    await expect(
+      resetClaim(houseX.house.id, houseY.person.id)
+    ).rejects.toMatchObject({ status: 404 });
+
+    // the person must still exist and be active
+    const prisma = getTestPrisma();
+    const person = await prisma.person.findUnique({ where: { id: houseY.person.id } });
+    expect(person).not.toBeNull();
+    expect(person?.active).toBe(true);
+  });
+
+  it("house X cannot move house Y's person or touch their occupancy, adjustments and fees", async () => {
+    // occupancy: place house Y's person from house X's context
+    await expect(
+      setOccupancy(houseX.house.id, {
+        personId: houseY.person.id,
+        placeId: houseX.place.id,
+        fromMonth: "2026-12",
+      })
+    ).rejects.toMatchObject({ status: 404 });
+
+    // end house Y's occupancy from house X's context
+    const prisma = getTestPrisma();
+    const occY = await prisma.occupancy.findFirst({
+      where: { house_id: houseY.house.id },
+    });
+    expect(occY).not.toBeNull();
+    await expect(
+      endOccupancy(houseX.house.id, occY!.id, "2026-12")
+    ).rejects.toMatchObject({ status: 404 });
+
+    // adjustment on house Y's place from house X's context
+    await expect(
+      setAdjustment(houseX.house.id, {
+        placeId: houseY.place.id,
+        amountSen: 1000,
+        fromMonth: "2026-12",
+      })
+    ).rejects.toMatchObject({ status: 404 });
+
+    // adjustment created in house X must not appear in house Y
+    const adjX = await setAdjustment(houseX.house.id, {
+      placeId: houseX.place.id,
+      amountSen: 500,
+      fromMonth: "2026-12",
+    });
+    await expect(
+      deleteAdjustment(houseY.house.id, adjX.id)
+    ).rejects.toMatchObject({ status: 404 });
+
+    // fee for house Y's person from house X's context
+    await expect(
+      createFee(houseX.house.id, {
+        personId: houseY.person.id,
+        label: "Hijack fee",
+        amountSen: 100,
+        fromMonth: "2026-12",
+      })
+    ).rejects.toMatchObject({ status: 404 });
+
+    // fee created in house X must not be deletable from house Y
+    const feeX = await createFee(houseX.house.id, {
+      personId: houseX.person.id,
+      label: "House X fee",
+      amountSen: 100,
+      fromMonth: "2026-12",
+    });
+    await expect(
+      deleteFee(houseY.house.id, feeX.id)
+    ).rejects.toMatchObject({ status: 404 });
   });
 });
