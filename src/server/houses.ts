@@ -39,6 +39,18 @@ export async function findHouseIdByLinkToken(token: string): Promise<string | nu
   return house?.id ?? null;
 }
 
+// Replace the house link (section 3 step 5): a new token, the old link
+// stops working, existing sessions stay.
+export async function replaceHouseLink(houseId: string): Promise<string> {
+  const prisma = getPrisma();
+  const token = generateToken();
+  await prisma.house.update({
+    where: { id: houseId },
+    data: { link_hash: hashToken(token) },
+  });
+  return token;
+}
+
 export async function findHouseIdByRecoveryCode(code: string): Promise<string | null> {
   const prisma = getPrisma();
   const house = await prisma.house.findUnique({
@@ -118,10 +130,11 @@ export async function resetClaim(houseId: string, personId: string): Promise<voi
   });
 }
 
-// Recovery gives a manager session. If the manager already had a name on
-// another phone, the name moves to the new session: old bindings are
-// cleared in the same transaction, so the unique constraint on
-// session.person_id is never violated.
+// Recovery gives a manager session. Every OTHER manager session in the
+// house is deleted (a lost phone loses manager access), and if the
+// manager had a name on one of them it moves to the new session — all in
+// one transaction, so the unique constraint on session.person_id is
+// never violated.
 export async function recoverManagerSession(houseId: string, newSessionId: string): Promise<void> {
   const prisma = getPrisma();
 
@@ -143,13 +156,14 @@ export async function recoverManagerSession(houseId: string, newSessionId: strin
       select: { person_id: true },
     });
 
+    // Delete every other manager session: a lost phone loses access.
+    await tx.session.deleteMany({
+      where: { house_id: houseId, is_manager: true, id: { not: newSessionId } },
+    });
+
     if (!prior) return;
 
-    // Release the name from every old session, then give it to the new one.
-    await tx.session.updateMany({
-      where: { house_id: houseId, person_id: prior.person_id },
-      data: { person_id: null },
-    });
+    // Give the manager's name to the new session.
     await tx.session.update({
       where: { id: newSessionId },
       data: { person_id: prior.person_id },
