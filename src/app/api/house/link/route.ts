@@ -14,7 +14,7 @@ export async function POST(request: Request) {
 
     const token = await replaceHouseLink(session.houseId);
     // Shown exactly once.
-    return NextResponse.json({ link: `/join/\${token}` });
+    return NextResponse.json({ link: "/join/" + token });
   } catch (e) {
     return errorResponse(e);
   }
