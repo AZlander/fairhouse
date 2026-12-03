@@ -54,6 +54,13 @@ Prerequisites: Node.js 22+ and a PostgreSQL database.
    `/api/health` runs a real query against the database and returns
    `{"ok":true}` when it is reachable.
 
+`npm test` runs the engine tests everywhere. The database-backed server
+tests need a separate throwaway database and are skipped otherwise:
+
+```sh
+TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5433/fairhouse npm test
+```
+
 ## Deployment on Railway
 
 1. Push this repository to GitHub (keep the repository private — the repo
