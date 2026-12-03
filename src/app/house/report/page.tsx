@@ -40,6 +40,7 @@ type ReportView = {
   };
   manager: boolean;
   unpaid: string[];
+  payments?: Array<{ id: string; personId: string; nickname: string; amountSen: number }>;
 };
 
 function rm(sen: number): string {
@@ -89,6 +90,31 @@ function ReportBody() {
   const charged = view.house.sharesTotalSen + view.house.feesTotalSen;
   const difference = charged - view.house.billsTotalSen - view.house.surplusSen;
 
+  async function markPaid(personId: string, amountSen: number) {
+    const res = await fetch("/api/payments", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ month, personId, amountSen }),
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      alert(data.message ?? "Could not mark as paid");
+      return;
+    }
+    load();
+  }
+
+  async function undoPayment(paymentId: string) {
+    if (!confirm("Undo this payment record?")) return;
+    const res = await fetch(`/api/payments/${paymentId}`, { method: "DELETE" });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      alert(data.message ?? "Could not undo the payment");
+      return;
+    }
+    load();
+  }
+
   return (
     <main className="mx-auto w-full max-w-md px-6 pb-16 pt-16">
       <div className="flex items-baseline justify-between">
@@ -110,6 +136,61 @@ function ReportBody() {
           <p className="text-sm font-medium text-amber">Not paid yet</p>
           <p className="mt-1 text-sm text-amber">{view.unpaid.join(", ")}</p>
         </div>
+      )}
+
+      {/* Manager: mark payments (person-to-manager, outside the app) */}
+      {view.manager && view.status === "open" && (
+        <section className="mt-4">
+          <h2 className="text-lg font-semibold">Payments</h2>
+          <p className="mt-1 text-sm text-secondary-text">
+            People pay you outside the app. Mark what you received.
+          </p>
+          <ul className="mt-3 space-y-2">
+            {view.people
+              .filter((p) => p.visible)
+              .map((p) => (
+                <li key={p.personId} className="flex min-h-12 items-center justify-between gap-2">
+                  <span>
+                    {p.nickname}
+                    {p.balanceSen > 0 ? (
+                      <span className="tnum ml-2 text-sm text-amber">
+                        owes {rm(p.balanceSen)}
+                      </span>
+                    ) : (
+                      <span className="ml-2 text-sm text-ledger">paid</span>
+                    )}
+                  </span>
+                  {p.balanceSen > 0 && (
+                    <button
+                      type="button"
+                      className="min-h-12 rounded-md border border-hairline px-4 text-sm font-medium active:bg-muted"
+                      onClick={() => markPaid(p.personId, p.balanceSen)}
+                    >
+                      Mark {rm(p.balanceSen)} paid
+                    </button>
+                  )}
+                </li>
+              ))}
+          </ul>
+          {view.payments && view.payments.length > 0 && (
+            <ul className="mt-4 space-y-2">
+              {view.payments.map((pay) => (
+                <li key={pay.id} className="flex min-h-12 items-center justify-between gap-2">
+                  <span className="text-sm text-secondary-text">
+                    {pay.nickname} paid <span className="tnum">{rm(pay.amountSen)}</span>
+                  </span>
+                  <button
+                    type="button"
+                    className="min-h-12 rounded-md border border-hairline px-4 text-sm font-medium active:bg-muted"
+                    onClick={() => undoPayment(pay.id)}
+                  >
+                    Undo
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       )}
 
       {/* People */}

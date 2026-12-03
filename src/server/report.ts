@@ -47,6 +47,7 @@ export type MonthReportView = {
   };
   manager: boolean;
   unpaid: string[]; // nicknames, manager only
+  payments: Array<{ id: string; personId: string; nickname: string; amountSen: number }>; // manager only, open months
 };
 
 export async function getMonthReport(
@@ -213,6 +214,12 @@ export async function getMonthReport(
     unpaid: report.people
       .filter((p) => p.balanceSen > 0)
       .map((p) => nicknames[p.personId] ?? p.personId),
+    payments: payments.map((p) => ({
+      id: p.id,
+      personId: p.person_id,
+      nickname: nicknames[p.person_id] ?? p.person_id,
+      amountSen: p.amount_sen,
+    })),
   };
 
   return redact(view, canSeeIndividual, isManager);
