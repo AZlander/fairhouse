@@ -4,6 +4,7 @@
 import { z } from "zod";
 import { getPrisma } from "./db";
 import { ApiError } from "./api";
+import { recalculateOpenLiveMonths } from "./bills";
 
 const monthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Month must be YYYY-MM");
 
@@ -151,7 +152,7 @@ export async function setOccupancy(
     data: { to_month: previousMonth(input.fromMonth) },
   });
 
-  return prisma.occupancy.create({
+  const created = await prisma.occupancy.create({
     data: {
       house_id: houseId,
       person_id: input.personId,
@@ -159,6 +160,8 @@ export async function setOccupancy(
       from_month: input.fromMonth,
     },
   });
+  await recalculateOpenLiveMonths(houseId);
+  return created;
 }
 
 export async function endOccupancy(houseId: string, occupancyId: string, toMonth: string) {
@@ -173,6 +176,7 @@ export async function endOccupancy(houseId: string, occupancyId: string, toMonth
     where: { id: occupancyId },
     data: { to_month: month },
   });
+  await recalculateOpenLiveMonths(houseId);
 }
 
 // ---- Rent adjustments ----
@@ -192,7 +196,7 @@ export async function setAdjustment(
   await prisma.rent_adjustment.deleteMany({
     where: { place_id: input.placeId, from_month: input.fromMonth },
   });
-  return prisma.rent_adjustment.create({
+  const created = await prisma.rent_adjustment.create({
     data: {
       house_id: houseId,
       place_id: input.placeId,
@@ -200,6 +204,8 @@ export async function setAdjustment(
       from_month: input.fromMonth,
     },
   });
+  await recalculateOpenLiveMonths(houseId);
+  return created;
 }
 
 export async function deleteAdjustment(houseId: string, adjustmentId: string) {
@@ -250,6 +256,7 @@ export async function updateRounding(houseId: string, rounding: "exact" | "up5")
     where: { id: houseId },
     data: { rounding },
   });
+  await recalculateOpenLiveMonths(houseId);
 }
 
 // Delete house and all its data (cascade), manager only.
