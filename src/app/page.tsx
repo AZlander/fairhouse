@@ -23,12 +23,18 @@ export default function Home() {
         <li>One shared link for the house. No accounts, no passwords.</li>
       </ul>
 
-      <div className="mt-auto pt-12">
+      <div className="mt-auto space-y-3 pt-12">
         <a
           href="/create"
           className={`${buttonVariants({ size: "lg" })} flex h-12 w-full items-center justify-center text-base`}
         >
           Create house
+        </a>
+        <a
+          href="/demo"
+          className={`${buttonVariants({ variant: "outline", size: "lg" })} flex h-12 w-full items-center justify-center text-base`}
+        >
+          Try demo
         </a>
         <p className="mt-4 text-center text-sm text-secondary-text">
           Built for the ILMUcode: Jom Bina hackathon.
