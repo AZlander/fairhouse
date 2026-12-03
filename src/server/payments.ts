@@ -4,6 +4,7 @@
 import { z } from "zod";
 import { getPrisma } from "./db";
 import { ApiError } from "./api";
+import { assertMonthOpen } from "./months";
 
 const monthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 
@@ -30,6 +31,7 @@ export async function markPaid(
   input: PaymentInput
 ) {
   const prisma = getPrisma();
+  await assertMonthOpen(houseId, input.month);
 
   const person = await prisma.person.findFirst({
     where: { id: input.personId, house_id: houseId },

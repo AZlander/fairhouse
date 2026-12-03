@@ -6,6 +6,7 @@ import { z } from "zod";
 import { getPrisma } from "./db";
 import { ApiError } from "./api";
 import { splitBill } from "@/engine/split";
+import { assertMonthOpen } from "./months";
 import type { Bill, Member, Place, Rounding, Person } from "@/engine/types";
 
 const monthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
@@ -151,6 +152,7 @@ export async function previewBill(houseId: string, input: BillInput) {
 // Create: validate, split, save bill + members + shares in one transaction.
 export async function createBill(houseId: string, input: BillInput) {
   const prisma = getPrisma();
+  await assertMonthOpen(houseId, input.month);
   const ctx = await buildEngineContext(houseId, input);
   const result = splitBill(ctx);
   if (!result.ok) {
@@ -232,6 +234,7 @@ export async function updateBill(
   if (existing.version !== version) {
     throw new ApiError(409, "STALE_VERSION", "This bill changed. Reload and try again.");
   }
+  await assertMonthOpen(houseId, input.month);
 
   const ctx = await buildEngineContext(houseId, input);
   const result = splitBill(ctx);
@@ -284,9 +287,10 @@ export async function deleteBill(houseId: string, billId: string) {
   const prisma = getPrisma();
   const bill = await prisma.bill.findFirst({
     where: { id: billId, house_id: houseId },
-    select: { id: true },
+    select: { id: true, month: true },
   });
   if (!bill) throw new ApiError(404, "NOT_FOUND", "Bill not found");
+  await assertMonthOpen(houseId, bill.month);
   await prisma.bill.delete({ where: { id: billId } });
 }
 
