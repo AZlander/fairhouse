@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { readSession } from "@/server/sessions";
 import { getPrisma } from "@/server/db";
-import BillEditor, { emptyBillState } from "../BillEditor";
+import BillEditor from "../BillEditor";
 
 export const instant = false;
 
@@ -32,7 +32,15 @@ export default async function NewBillPage({
   return (
     <BillEditor
       mode="new"
-      initial={emptyBillState(monthValue, "rent")}
+      initial={{
+        month: monthValue,
+        type: "rent",
+        label: "",
+        amount: "",
+        method: "equal",
+        memberIds: [],
+        config: {},
+      }}
       people={people}
       nicknames={nicknames}
       allSelected={people.filter((p) => p.active).map((p) => p.id)}
