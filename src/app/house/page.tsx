@@ -71,19 +71,23 @@ export default async function HousePage({
         {session.isManager ? " (manager)" : ""}
       </p>
 
-      {/* My total for the month: the hero number */}
+      {/* My total for the month: the hero number is the due, status below */}
       {myTotal && (
         <div className="rule-dotted mt-8 pt-6">
           <p className="text-sm text-secondary-text">My total for {selected}</p>
-          <p className={`tnum mt-1 text-5xl font-semibold tracking-tight ${myTotal.balanceSen > 0 ? "text-amber" : "text-ledger"}`}>
-            {rm(myTotal.balanceSen)}
+          <p className="tnum mt-1 text-5xl font-semibold tracking-tight text-ink">
+            {rm(myTotal.dueSen)}
           </p>
-          <p className="mt-2 text-sm text-secondary-text">
-            {myTotal.balanceSen > 0
-              ? "Not paid yet"
-              : myTotal.dueSen > 0
-                ? "Paid"
-                : "Nothing due this month"}
+          <p className="mt-2 text-sm font-medium">
+            {myTotal.dueSen === 0 ? (
+              "Nothing due this month"
+            ) : myTotal.balanceSen <= 0 ? (
+              <span className="text-ledger">Paid</span>
+            ) : myTotal.paidSen > 0 ? (
+              <span className="text-amber">{rm(myTotal.balanceSen)} left to pay</span>
+            ) : (
+              <span className="text-amber">Not paid yet</span>
+            )}
           </p>
           <Link
             href={`/house/report?month=${selected}`}
@@ -104,11 +108,11 @@ export default async function HousePage({
             name="month"
             type="month"
             defaultValue={selected}
-            className="h-12 rounded-md border border-hairline bg-card px-3 text-base"
+            className="h-12 min-w-0 flex-1 rounded-md border border-hairline bg-card px-3 text-base"
           />
           <button
             type="submit"
-            className="h-12 rounded-md border border-hairline px-4 text-base font-medium active:bg-muted"
+            className="h-12 shrink-0 rounded-md border border-hairline px-4 text-base font-medium active:bg-muted"
           >
             Go
           </button>
