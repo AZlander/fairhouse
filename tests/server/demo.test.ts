@@ -135,4 +135,18 @@ describe.skipIf(!dbAvailable)("demo house", () => {
     expect(backView.personId).toBe(ownPerson);
     expect(backView.isManager).toBe(true);
   });
+
+  it("view-as refuses the manager's own person: it would strand the session", async () => {
+    const prisma = getTestPrisma();
+    const session = await prisma.session.findFirst({
+      where: { house_id: demo.houseId, is_manager: true, person_id: { not: null } },
+    });
+    await expect(
+      demoViewAs(session!.id, session!.person_id!)
+    ).rejects.toMatchObject({ status: 400, code: "INVALID" });
+    const unchanged = await prisma.session.findUnique({
+      where: { id: session!.id },
+    });
+    expect(unchanged?.view_as).toBeNull();
+  });
 });

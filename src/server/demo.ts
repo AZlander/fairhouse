@@ -299,6 +299,12 @@ export async function demoViewAs(sessionId: string, personId: string | null): Pr
     select: { id: true },
   });
   if (!person) throw new ApiError(404, "NOT_FOUND", "Person not found");
+  // The manager's own name is not a view target: the banner only offers
+  // "Back to manager" when the viewed person differs, so accepting it
+  // would strand the session as a non-manager with no way back.
+  if (session.is_manager && personId === session.person_id) {
+    throw new ApiError(400, "INVALID", "Already viewing as yourself");
+  }
 
   await prisma.session.update({
     where: { id: sessionId },

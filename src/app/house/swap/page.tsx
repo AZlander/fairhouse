@@ -46,7 +46,6 @@ function SwapBody() {
     }
     const data = await res.json();
     setRounds(data.rounds ?? []);
-    setIsManager(Boolean(data.rounds?.some((r: RoundView) => r.status === "open")) || data.rounds?.length > 0 ? false : false);
     // manager check: attempt a harmless manager-only read
     const setupRes = await fetch("/api/house/setup");
     setIsManager(setupRes.ok);
