@@ -105,7 +105,7 @@ describe.skipIf(!dbAvailable)("demo house", () => {
     await prisma.person.delete({ where: { id: other.id } });
   });
 
-  it("view-as works in the demo house and switches the person", async () => {
+  it("view-as sets the viewed person, keeps the manager's own person_id", async () => {
     const prisma = getTestPrisma();
     const session = await prisma.session.findFirst({
       where: { house_id: demo.houseId, is_manager: true },
@@ -113,9 +113,26 @@ describe.skipIf(!dbAvailable)("demo house", () => {
     const ezra = await prisma.person.findFirst({
       where: { house_id: demo.houseId, nickname: "Ezra" },
     });
+    const ownPerson = session!.person_id;
     await demoViewAs(session!.id, ezra!.id);
     const updated = await prisma.session.findUnique({ where: { id: session!.id } });
-    expect(updated?.person_id).toBe(ezra!.id);
+    // view_as holds the viewed person; person_id stays the manager's own.
+    expect(updated?.view_as).toBe(ezra!.id);
+    expect(updated?.person_id).toBe(ownPerson);
     expect(updated?.is_manager).toBe(true); // manager right kept underneath
+
+    // readSession's swap: the viewed person, not a manager.
+    const { sessionView } = await import("../../src/server/sessions");
+    const view = sessionView(updated!, true);
+    expect(view.personId).toBe(ezra!.id);
+    expect(view.isManager).toBe(false);
+
+    // Back to manager clears it.
+    await demoViewAs(session!.id, null);
+    const cleared = await prisma.session.findUnique({ where: { id: session!.id } });
+    expect(cleared?.view_as).toBeNull();
+    const backView = sessionView(cleared!, true);
+    expect(backView.personId).toBe(ownPerson);
+    expect(backView.isManager).toBe(true);
   });
 });
