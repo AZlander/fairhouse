@@ -270,8 +270,11 @@ function beforeLastSafe(month: string): string {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
-// View-as: switch the demo session to a demo person (demo houses only).
-export async function demoViewAs(sessionId: string, personId: string): Promise<void> {
+// View-as: set the demo session's viewed person (demo houses only). The
+// session row keeps the manager's own person_id; readSession swaps in the
+// viewed person as a non-manager while view_as is set. personId null
+// clears it ("Back to manager").
+export async function demoViewAs(sessionId: string, personId: string | null): Promise<void> {
   const prisma = getPrisma();
   const session = await prisma.session.findUnique({ where: { id: sessionId } });
   if (!session) throw new ApiError(401, "UNAUTHORIZED", "Open your house link first");
@@ -282,17 +285,24 @@ export async function demoViewAs(sessionId: string, personId: string): Promise<v
     throw new ApiError(403, "FORBIDDEN", "Only demo houses can view as someone else");
   }
 
+  if (personId === null) {
+    // Back to manager.
+    await prisma.session.update({
+      where: { id: sessionId },
+      data: { view_as: null },
+    });
+    return;
+  }
+
   const person = await prisma.person.findFirst({
     where: { id: personId, house_id: session.house_id },
     select: { id: true },
   });
   if (!person) throw new ApiError(404, "NOT_FOUND", "Person not found");
 
-  // Demo houses have no real claims to protect; bind directly. Keep the
-  // manager right underneath: the session stays a manager session.
   await prisma.session.update({
     where: { id: sessionId },
-    data: { person_id: personId },
+    data: { view_as: personId },
   });
 }
 
