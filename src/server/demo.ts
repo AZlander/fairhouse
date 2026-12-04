@@ -15,18 +15,24 @@ const RM = (ringgit: number) => Math.round(ringgit * 100);
 
 export const DEMO_MAX_HOUSES = 500;
 
-// A month where everyone answers "own place": shows the agreement label.
-function demoMonths(): string[] {
-  const now = new Date();
-  const fmt = (d: Date) =>
-    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-  const thisMonth = fmt(now);
-  now.setMonth(now.getMonth() - 1);
-  const lastMonth = fmt(now);
-  now.setMonth(now.getMonth() - 1);
-  const beforeLast = fmt(now);
-  // Recorded month: two back. Closed: one back. Open: current.
-  return [beforeLast, lastMonth, thisMonth];
+// The demo's three months: recorded two back, closed one back, open now.
+// Computed from the 1st of each month (Date.UTC) so the 29th-31st never
+// skip or repeat a month, in Malaysia time (UTC+8) since the server runs
+// in UTC.
+export function demoMonths(now: Date = new Date()): string[] {
+  // Malaysia time: shift by 8 hours, then read the calendar month.
+  const my = new Date(now.getTime() + 8 * 60 * 60 * 1000);
+  const y = my.getUTCFullYear();
+  const m = my.getUTCMonth(); // 0-based
+  const fmt = (year: number, month: number) =>
+    `${year}-${String(month + 1).padStart(2, "0")}`;
+  const monthAt = (k: number) => {
+    // k months back from the current month, anchored on the 1st.
+    const d = new Date(Date.UTC(y, m - k, 1));
+    return fmt(d.getUTCFullYear(), d.getUTCMonth());
+  };
+  // Recorded: two back. Closed: one back. Open: current.
+  return [monthAt(2), monthAt(1), monthAt(0)];
 }
 
 export async function createDemoHouse(): Promise<{
