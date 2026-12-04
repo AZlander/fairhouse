@@ -95,6 +95,7 @@ model session {
   token_hash String    @unique
   person_id  String? // null = link holder, no name claimed yet
   is_manager Boolean   @default(false)
+  view_as    String? // demo only: the person the manager is viewing as
   expires_at DateTime
 
   house         house         @relation(fields: [house_id], references: [id], onDelete: Cascade)
