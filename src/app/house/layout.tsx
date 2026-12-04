@@ -21,7 +21,6 @@ export default async function HouseLayout({ children }: { children: React.ReactN
     return <>{children}</>;
   }
 
-  // View-as options: the demo people.
   const prisma = getPrisma();
   const people = await prisma.person.findMany({
     where: { house_id: session.houseId },
@@ -29,15 +28,12 @@ export default async function HouseLayout({ children }: { children: React.ReactN
     select: { id: true, nickname: true },
   });
 
-  // The demo manager's own person (the first manager session's binding):
-  // the "Back to manager" target.
-  const managerSession = await prisma.session.findFirst({
-    where: { house_id: session.houseId, is_manager: true, id: { not: session.id } },
-    select: { person_id: true },
+  // The session row holds the manager's own person_id (view_as only swaps
+  // the read). "Back to manager" always names that person.
+  const row = await prisma.session.findUnique({
+    where: { id: session.id },
+    select: { person_id: true, view_as: true, is_manager: true },
   });
-  const managerPersonId =
-    managerSession?.person_id ??
-    (session.isManager ? session.personId : null);
 
   return (
     <div>
@@ -45,7 +41,8 @@ export default async function HouseLayout({ children }: { children: React.ReactN
         people={people.map((p) => ({ id: p.id, nickname: p.nickname }))}
         currentPersonId={session.personId}
         isManager={session.isManager}
-        managerPersonId={managerPersonId}
+        managerPersonId={row?.is_manager ? row.person_id : null}
+        viewingAs={row?.view_as ?? null}
       />
       {children}
     </div>
