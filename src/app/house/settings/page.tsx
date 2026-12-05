@@ -164,6 +164,11 @@ export default function SettingsPage() {
       {(places.length > 0 || people.length > 0) && (
         <section className="rule-dotted mt-8 pt-6">
           <h2 className="text-lg font-semibold">Your house</h2>
+          {places.length > 0 && (
+            <p className="mt-1 text-sm text-secondary-text">
+              Tap a room to change who lives there.
+            </p>
+          )}
           {places.length === 0 ? (
             <p className="mt-2 text-sm text-secondary-text">No rooms yet.</p>
           ) : (
@@ -179,13 +184,26 @@ export default function SettingsPage() {
                   .sort((a, b) => b.from_month.localeCompare(a.from_month))[0];
                 return (
                   <li key={p.id} className="min-h-12">
-                    <div className="flex min-h-12 items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      className="flex min-h-12 w-full items-center justify-between gap-2 text-left active:bg-muted"
+                      onClick={() => {
+                        setStep("lives-where");
+                        setNotice(null);
+                        setError(null);
+                      }}
+                    >
                       <span className="font-medium">{p.label}</span>
                       <span className="text-sm text-secondary-text">
                         {p.has_ac ? "AC" : "no AC"}
-                        {adj ? `, ${rm(adj.amount_sen)}` : ""}
+                        {adj
+                          ? ` · ${
+                              adj.amount_sen >= 0 ? "+" : "−"
+                            }${rm(Math.abs(adj.amount_sen))} rent each`
+                          : ""}
+                        <span aria-hidden className="ml-2">›</span>
                       </span>
-                    </div>
+                    </button>
                     <p className="text-sm text-secondary-text">
                       {residents.length === 0
                         ? "Nobody here yet"
@@ -348,6 +366,16 @@ export default function SettingsPage() {
           <h2 className="text-lg font-semibold">Step 4: Room differences and fees (optional)</h2>
           <p className="mt-1 text-sm text-secondary-text">{stepSentence.differences}</p>
 
+          <div className="mt-3">
+            <Button
+              variant="outline"
+              className="h-12 w-full text-base"
+              onClick={() => router.push("/house")}
+            >
+              Skip: split rent equally
+            </Button>
+          </div>
+
           {/* One-line examples */}
           <div className="mt-3 rounded-md border border-hairline bg-card p-3 text-sm text-secondary-text">
             <p>Master +20: each person in Master pays RM20 more; the total rent stays the same.</p>
@@ -427,6 +455,16 @@ export default function SettingsPage() {
             defaultRentSen={setup.rentAmountSen}
             houseRounding={house.rounding === "up5" ? "up5" : "exact"}
           />
+
+          <div className="mt-6">
+            <Button
+              size="lg"
+              className="h-12 w-full text-base"
+              onClick={() => router.push("/house")}
+            >
+              Done
+            </Button>
+          </div>
         </section>
       )}
 
