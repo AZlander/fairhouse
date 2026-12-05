@@ -8,6 +8,7 @@
 // error, or "Saved" before returning to the bills list.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -365,6 +366,23 @@ export default function BillEditor({
             {METHODS.find((m) => m.value === state.method)?.hint}
           </p>
         </Field>
+
+        {state.type === "rent" && state.method === "equal" && (
+          <div className="rounded-md border border-hairline bg-card p-3 text-sm text-secondary-text">
+            Split equally. Want rooms to pay different amounts?{" "}
+            <Link href="/house/settings" className="font-medium text-ledger underline">
+              Set room differences in Settings
+            </Link>
+            . Not sure what numbers are fair?{" "}
+            <Link
+              href={`/house/swap?month=${state.month}`}
+              className="font-medium text-ledger underline"
+            >
+              Ask the house with the swap check
+            </Link>
+            .
+          </div>
+        )}
 
         <MethodConfig state={state} update={update} nameOf={nameOf} disabled={monthClosed} />
 

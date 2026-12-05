@@ -251,7 +251,10 @@ export async function updateRecordedMonth(
 // My history: one person's due and paid per month. Recorded months show
 // paid only. Individual amounts only for months they have an occupancy.
 // Due follows 5.5: shares plus this person's active fees, the same
-// figure the report and the /house dashboard show.
+// figure the report and the /house dashboard show. A CLOSED month takes
+// its due from the month's frozen report (house_month.report), like the
+// report does: deleting a fee later, or adding one with an old
+// from_month, must not rewrite a closed month's history.
 export async function getMyHistory(houseId: string, personId: string) {
   const prisma = getPrisma();
 
@@ -306,6 +309,26 @@ export async function getMyHistory(houseId: string, personId: string) {
         paidSen: record.payments?.[personId] ?? 0,
       });
       continue;
+    }
+
+    if (hm?.status === "closed" && hm.report) {
+      // Closed month: due and paid from the frozen copy, never from the
+      // live fees or payment rows (which keep moving). A person missing
+      // from the copy (added after closing) has no due there; fall
+      // through to the live figures.
+      const frozen = hm.report as {
+        people?: Array<{ personId?: string; dueSen?: number; paidSen?: number }>;
+      };
+      const mine = frozen.people?.find((p) => p.personId === personId);
+      if (mine) {
+        out.push({
+          month,
+          label: "Closed",
+          dueSen: mine.dueSen ?? 0,
+          paidSen: mine.paidSen ?? 0,
+        });
+        continue;
+      }
     }
 
     const shareSen = bills

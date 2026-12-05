@@ -1,15 +1,22 @@
 "use client";
 
-// Settings (section 7): places, people, who lives where, rent adjustments,
-// fees, rounding, delete house. Manager only.
-import { useCallback, useEffect, useState } from "react";
+// Settings (section 7): a guided setup in four steps — Rooms, People,
+// Who lives where, then "Room differences and fees (optional)" — plus
+// rounding and delete house. Manager only. A finished house can jump to
+// any step from the top. The rent logic stays as decided in CONTEXT.md 4:
+// total rent, equal by default, optional per-room RM adjustments; step 4
+// shows what those numbers do (examples, a house summary and a live
+// per-room rent preview computed by src/engine only).
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
+import MonthSelect from "@/components/MonthSelect";
 import {
   Dialog,
   DialogContent,
@@ -18,7 +25,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import MonthSelect from "@/components/MonthSelect";
+import { splitBill } from "@/engine";
+import type {
+  Bill,
+  Member,
+  Person as EnginePerson,
+  Place as EnginePlace,
+} from "@/engine/types";
+import { monthLabel } from "@/lib/months";
 
 type Place = { id: string; label: string; has_ac: boolean };
 type Person = { id: string; nickname: string; active: boolean; claimed: boolean };
@@ -32,6 +46,8 @@ type Setup = {
   adjustments: Adjustment[];
   fees: Fee[];
   house: { name: string; rounding: string };
+  currentMonth: string;
+  rentAmountSen: number | null;
 };
 
 const monthNow = () => {
@@ -60,9 +76,19 @@ async function api(path: string, init: RequestInit): Promise<{ ok: boolean; mess
   return { ok: res.ok, message: data.message };
 }
 
+const STEPS = [
+  { key: "rooms", label: "Rooms" },
+  { key: "people", label: "People" },
+  { key: "lives-where", label: "Who lives where" },
+  { key: "differences", label: "Room differences and fees (optional)" },
+] as const;
+
+type StepKey = (typeof STEPS)[number]["key"];
+
 export default function SettingsPage() {
   const router = useRouter();
   const [setup, setSetup] = useState<Setup | null>(null);
+  const [step, setStep] = useState<StepKey | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -79,6 +105,7 @@ export default function SettingsPage() {
     }
     const data = await res.json();
     setSetup(data);
+    setStep((s) => s ?? nextStep(data));
   }, [router]);
 
   useEffect(() => {
@@ -110,9 +137,20 @@ export default function SettingsPage() {
   const nicknameOf = (id: string) => people.find((p) => p.id === id)?.nickname ?? "?";
   const placeOf = (id: string) => places.find((p) => p.id === id)?.label ?? "?";
 
+  // The plain sentence for the step in view.
+  const stepSentence: Record<StepKey, string> = {
+    rooms: "Add every room people sleep in, with or without AC. A living room with beds counts as a room too.",
+    people: "Add everyone who shares the bills. Nicknames only.",
+    "lives-where": "Put each person in their room, from the month they moved in. One room per person per month.",
+    differences: "Skip this to split rent equally. Add room differences or fees only if your house has them.",
+  };
+
   return (
     <main className="mx-auto w-full max-w-md px-6 pb-16 pt-16">
       <h1 className="text-3xl font-semibold tracking-tight">Settings</h1>
+      <p className="mt-2 text-secondary-text">
+        Set up the house in four steps. Jump to any step below.
+      </p>
 
       {error && (
         <p role="alert" className="mt-4 rounded-md border border-error/30 bg-error/5 p-3 text-sm text-error">
@@ -125,178 +163,275 @@ export default function SettingsPage() {
         </p>
       )}
 
-      {/* Places */}
-      <section className="rule-dotted mt-8 pt-6">
-        <h2 className="text-lg font-semibold">Places</h2>
-        <p className="mt-1 text-sm text-secondary-text">
-          A living room with beds counts as a place too.
-        </p>
-        <ul className="mt-4 space-y-2">
-          {places.map((p) => (
-            <li key={p.id} className="flex min-h-12 items-center justify-between gap-2">
-              <span>
-                {p.label}
-                <span className="ml-2 text-sm text-secondary-text">{p.has_ac ? "with AC" : "no AC"}</span>
-              </span>
-              <Button variant="ghost" size="sm" onClick={() =>
-                act(() => api(`/api/places/${p.id}`, { method: "DELETE" }), "Place removed")
-              }>
-                Remove
-              </Button>
-            </li>
-          ))}
-          {places.length === 0 && <li className="text-sm text-secondary-text">No places yet.</li>}
-        </ul>
-        <AddPlace onAdd={(label, hasAc) =>
-          act(() => api("/api/places", { method: "POST", body: JSON.stringify({ label, hasAc }) }), "Place added")
-        } />
-      </section>
+      {/* House summary: every room, who lives there, AC, adjustment */}
+      {(places.length > 0 || people.length > 0) && (
+        <section className="rule-dotted mt-8 pt-6">
+          <h2 className="text-lg font-semibold">Your house</h2>
+          {places.length === 0 ? (
+            <p className="mt-2 text-sm text-secondary-text">No rooms yet.</p>
+          ) : (
+            <ul className="mt-3 space-y-3">
+              {places.map((p) => {
+                const residents = occupancies.filter(
+                  (o) => o.place_id === p.id && !o.to_month
+                );
+                // The difference now in force: the latest one at or
+                // before the current month.
+                const adj = adjustments
+                  .filter((a) => a.place_id === p.id && a.from_month <= setup.currentMonth)
+                  .sort((a, b) => b.from_month.localeCompare(a.from_month))[0];
+                return (
+                  <li key={p.id} className="min-h-12">
+                    <div className="flex min-h-12 items-center justify-between gap-2">
+                      <span className="font-medium">{p.label}</span>
+                      <span className="text-sm text-secondary-text">
+                        {p.has_ac ? "AC" : "no AC"}
+                        {adj ? `, ${rm(adj.amount_sen)}` : ""}
+                      </span>
+                    </div>
+                    <p className="text-sm text-secondary-text">
+                      {residents.length === 0
+                        ? "Nobody here yet"
+                        : residents.map((o) => nicknameOf(o.person_id)).join(", ")}
+                    </p>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {people.filter((p) => !occupancies.some((o) => o.person_id === p.id && !o.to_month)).length > 0 && (
+            <p className="mt-2 text-sm text-secondary-text">
+              Not placed yet:{" "}
+              {people
+                .filter((p) => p.active && !occupancies.some((o) => o.person_id === p.id && !o.to_month))
+                .map((p) => p.nickname)
+                .join(", ")}
+            </p>
+          )}
+        </section>
+      )}
 
-      {/* People */}
-      <section className="rule-dotted mt-8 pt-6">
-        <h2 className="text-lg font-semibold">People</h2>
-        <ul className="mt-4 space-y-2">
-          {people.map((p) => (
-            <li key={p.id} className="flex min-h-12 items-center justify-between gap-2">
-              <span>
-                {p.nickname}
-                {p.claimed && <span className="ml-2 text-sm text-secondary-text">on a phone</span>}
-                {!p.active && <span className="ml-2 text-sm text-secondary-text">inactive</span>}
-              </span>
-              <div className="flex gap-1">
-                {p.claimed && (
-                  <Button variant="ghost" size="sm" onClick={() =>
-                    act(() => api(`/api/claims/${p.id}`, { method: "DELETE" }), "Claim reset")
-                  }>
-                    Reset claim
-                  </Button>
-                )}
+      {/* Step tabs: a finished house can jump to any step */}
+      <nav className="mt-8 flex flex-wrap gap-2" aria-label="Setup steps">
+        {STEPS.map((s, i) => (
+          <button
+            key={s.key}
+            type="button"
+            onClick={() => {
+              setStep(s.key);
+              setNotice(null);
+              setError(null);
+            }}
+            aria-current={step === s.key}
+            className={`min-h-12 rounded-md border px-3 text-base ${
+              step === s.key
+                ? "border-primary bg-primary font-medium text-primary-foreground"
+                : "border-hairline bg-card text-ink active:bg-muted"
+            }`}
+          >
+            {i + 1}. {s.label}
+          </button>
+        ))}
+      </nav>
+
+      {/* ---- Step 1: Rooms ---- */}
+      {step === "rooms" && (
+        <section className="rule-dotted mt-6 pt-6">
+          <h2 className="text-lg font-semibold">Step 1: Rooms</h2>
+          <p className="mt-1 text-sm text-secondary-text">{stepSentence.rooms}</p>
+          <ul className="mt-4 space-y-2">
+            {places.map((p) => (
+              <li key={p.id} className="flex min-h-12 items-center justify-between gap-2">
+                <span>
+                  {p.label}
+                  <span className="ml-2 text-sm text-secondary-text">{p.has_ac ? "with AC" : "no AC"}</span>
+                </span>
                 <Button variant="ghost" size="sm" onClick={() =>
-                  act(() => api(`/api/people/${p.id}`, { method: "DELETE" }), "Person removed")
+                  act(() => api(`/api/places/${p.id}`, { method: "DELETE" }), "Room removed")
                 }>
                   Remove
                 </Button>
-              </div>
-            </li>
-          ))}
-          {people.length === 0 && <li className="text-sm text-secondary-text">Nobody yet.</li>}
-        </ul>
-        <AddPerson onAdd={(nickname) =>
-          act(() => api("/api/people", { method: "POST", body: JSON.stringify({ nickname }) }), "Person added")
-        } />
-      </section>
+              </li>
+            ))}
+            {places.length === 0 && <li className="text-sm text-secondary-text">No rooms yet.</li>}
+          </ul>
+          <AddPlace onAdd={(label, hasAc) =>
+            act(() => api("/api/places", { method: "POST", body: JSON.stringify({ label, hasAc }) }), "Room added")
+          } />
+          <StepNext next="people" setStep={setStep} disabled={places.length === 0} />
+        </section>
+      )}
 
-      {/* Who lives where */}
-      <section className="rule-dotted mt-8 pt-6">
-        <h2 className="text-lg font-semibold">Who lives where</h2>
-        <p className="mt-1 text-sm text-secondary-text">From which month. One place per person per month.</p>
-        <ul className="mt-4 space-y-2">
-          {occupancies.map((o) => (
-            <li key={o.id} className="flex min-h-12 items-center justify-between gap-2">
-              <span>
-                {nicknameOf(o.person_id)} in {placeOf(o.place_id)}
-                <span className="ml-2 text-sm text-secondary-text">
-                  from {o.from_month}
-                  {o.to_month ? ` to ${o.to_month}` : ""}
+      {/* ---- Step 2: People ---- */}
+      {step === "people" && (
+        <section className="rule-dotted mt-6 pt-6">
+          <h2 className="text-lg font-semibold">Step 2: People</h2>
+          <p className="mt-1 text-sm text-secondary-text">{stepSentence.people}</p>
+          <ul className="mt-4 space-y-2">
+            {people.map((p) => (
+              <li key={p.id} className="flex min-h-12 items-center justify-between gap-2">
+                <span>
+                  {p.nickname}
+                  {p.claimed && <span className="ml-2 text-sm text-secondary-text">on a phone</span>}
+                  {!p.active && <span className="ml-2 text-sm text-secondary-text">inactive</span>}
                 </span>
-              </span>
-              {!o.to_month && (
+                <div className="flex gap-1">
+                  {p.claimed && (
+                    <Button variant="ghost" size="sm" onClick={() =>
+                      act(() => api(`/api/claims/${p.id}`, { method: "DELETE" }), "Claim reset")
+                    }>
+                      Reset claim
+                    </Button>
+                  )}
+                  <Button variant="ghost" size="sm" onClick={() =>
+                    act(() => api(`/api/people/${p.id}`, { method: "DELETE" }), "Person removed")
+                  }>
+                    Remove
+                  </Button>
+                </div>
+              </li>
+            ))}
+            {people.length === 0 && <li className="text-sm text-secondary-text">Nobody yet.</li>}
+          </ul>
+          <AddPerson onAdd={(nickname) =>
+            act(() => api("/api/people", { method: "POST", body: JSON.stringify({ nickname }) }), "Person added")
+          } />
+          <StepNext next="lives-where" setStep={setStep} disabled={people.length === 0} />
+        </section>
+      )}
+
+      {/* ---- Step 3: Who lives where ---- */}
+      {step === "lives-where" && (
+        <section className="rule-dotted mt-6 pt-6">
+          <h2 className="text-lg font-semibold">Step 3: Who lives where</h2>
+          <p className="mt-1 text-sm text-secondary-text">{stepSentence["lives-where"]}</p>
+          <ul className="mt-4 space-y-2">
+            {occupancies.map((o) => (
+              <li key={o.id} className="flex min-h-12 items-center justify-between gap-2">
+                <span>
+                  {nicknameOf(o.person_id)} in {placeOf(o.place_id)}
+                  <span className="ml-2 text-sm text-secondary-text">
+                    from {monthLabel(o.from_month)}
+                    {o.to_month ? ` to ${monthLabel(o.to_month)}` : ""}
+                  </span>
+                </span>
+                {!o.to_month && (
+                  <Button variant="ghost" size="sm" onClick={() =>
+                    act(() => api(`/api/occupancies/${o.id}`, {
+                      method: "PATCH",
+                      body: JSON.stringify({ toMonth: monthNow() }),
+                    }), "Move-out recorded")
+                  }>
+                    Move out
+                  </Button>
+                )}
+              </li>
+            ))}
+            {occupancies.length === 0 && <li className="text-sm text-secondary-text">Nobody placed yet.</li>}
+          </ul>
+          {places.length > 0 && people.length > 0 && (
+            <AddOccupancy
+              places={places}
+              people={people}
+              onAdd={(personId, placeId, fromMonth) =>
+                act(() => api("/api/occupancies", {
+                  method: "POST",
+                  body: JSON.stringify({ personId, placeId, fromMonth }),
+                }), "Person placed")
+              }
+            />
+          )}
+          <StepNext next="differences" setStep={setStep} />
+        </section>
+      )}
+
+      {/* ---- Step 4: Room differences and fees (optional) ---- */}
+      {step === "differences" && (
+        <section className="rule-dotted mt-6 pt-6">
+          <h2 className="text-lg font-semibold">Step 4: Room differences and fees (optional)</h2>
+          <p className="mt-1 text-sm text-secondary-text">{stepSentence.differences}</p>
+
+          {/* One-line examples */}
+          <div className="mt-3 rounded-md border border-hairline bg-card p-3 text-sm text-secondary-text">
+            <p>Master +20: each person in Master pays RM20 more; the total rent stays the same.</p>
+            <p className="mt-1">Parking RM20 a month for one person.</p>
+          </div>
+
+          <h3 className="mt-6 text-base font-semibold">Room differences</h3>
+          <p className="mt-1 text-sm text-secondary-text">
+            Ringgit per person, added to or taken off the equal share.
+          </p>
+          <ul className="mt-4 space-y-2">
+            {adjustments.map((a) => (
+              <li key={a.id} className="flex min-h-12 items-center justify-between gap-2">
+                <span>
+                  {placeOf(a.place_id)} <span className="tnum">{rm(a.amount_sen)}</span>
+                  <span className="ml-2 text-sm text-secondary-text">from {monthLabel(a.from_month)}</span>
+                </span>
                 <Button variant="ghost" size="sm" onClick={() =>
-                  act(() => api(`/api/occupancies/${o.id}`, {
-                    method: "PATCH",
-                    body: JSON.stringify({ toMonth: monthNow() }),
-                  }), "Move-out recorded")
+                  act(() => api(`/api/adjustments/${a.id}`, { method: "DELETE" }), "Difference removed")
                 }>
-                  Move out
+                  Remove
                 </Button>
-              )}
-            </li>
-          ))}
-          {occupancies.length === 0 && <li className="text-sm text-secondary-text">Nobody placed yet.</li>}
-        </ul>
-        {places.length > 0 && people.length > 0 && (
-          <AddOccupancy
-            places={places}
-            people={people}
-            onAdd={(personId, placeId, fromMonth) =>
-              act(() => api("/api/occupancies", {
-                method: "POST",
-                body: JSON.stringify({ personId, placeId, fromMonth }),
-              }), "Person placed")
-            }
-          />
-        )}
-      </section>
+              </li>
+            ))}
+            {adjustments.length === 0 && <li className="text-sm text-secondary-text">No room differences.</li>}
+          </ul>
+          {places.length > 0 && (
+            <AddAdjustment
+              places={places}
+              onAdd={(placeId, amountSen, fromMonth) =>
+                act(() => api("/api/adjustments", {
+                  method: "POST",
+                  body: JSON.stringify({ placeId, amountSen, fromMonth }),
+                }), "Difference set")
+              }
+            />
+          )}
 
-      {/* Rent adjustments */}
-      <section className="rule-dotted mt-8 pt-6">
-        <h2 className="text-lg font-semibold">Rent adjustments</h2>
-        <p className="mt-1 text-sm text-secondary-text">
-          Ringgit per person, added to or taken off the equal share.
-        </p>
-        <ul className="mt-4 space-y-2">
-          {adjustments.map((a) => (
-            <li key={a.id} className="flex min-h-12 items-center justify-between gap-2">
-              <span>
-                {placeOf(a.place_id)} <span className="tnum">{rm(a.amount_sen)}</span>
-                <span className="ml-2 text-sm text-secondary-text">from {a.from_month}</span>
-              </span>
-              <Button variant="ghost" size="sm" onClick={() =>
-                act(() => api(`/api/adjustments/${a.id}`, { method: "DELETE" }), "Adjustment removed")
-              }>
-                Remove
-              </Button>
-            </li>
-          ))}
-          {adjustments.length === 0 && <li className="text-sm text-secondary-text">No adjustments.</li>}
-        </ul>
-        {places.length > 0 && (
-          <AddAdjustment
-            places={places}
-            onAdd={(placeId, amountSen, fromMonth) =>
-              act(() => api("/api/adjustments", {
-                method: "POST",
-                body: JSON.stringify({ placeId, amountSen, fromMonth }),
-              }), "Adjustment set")
-            }
-          />
-        )}
-      </section>
+          <h3 className="mt-6 text-base font-semibold">Fees</h3>
+          <p className="mt-1 text-sm text-secondary-text">
+            Temporary amounts for one person, kept separate from shares.
+          </p>
+          <ul className="mt-4 space-y-2">
+            {fees.map((f) => (
+              <li key={f.id} className="flex min-h-12 items-center justify-between gap-2">
+                <span>
+                  {nicknameOf(f.person_id)}: {f.label} <span className="tnum">{rm(f.amount_sen)}</span>
+                  <span className="ml-2 text-sm text-secondary-text">from {monthLabel(f.from_month)}</span>
+                </span>
+                <Button variant="ghost" size="sm" onClick={() =>
+                  act(() => api(`/api/fees/${f.id}`, { method: "DELETE" }), "Fee removed")
+                }>
+                  Remove
+                </Button>
+              </li>
+            ))}
+            {fees.length === 0 && <li className="text-sm text-secondary-text">No fees.</li>}
+          </ul>
+          {people.length > 0 && (
+            <AddFee
+              people={people}
+              onAdd={(personId, label, amountSen, fromMonth) =>
+                act(() => api("/api/fees", {
+                  method: "POST",
+                  body: JSON.stringify({ personId, label, amountSen, fromMonth }),
+                }), "Fee added")
+              }
+            />
+          )}
 
-      {/* Fees */}
-      <section className="rule-dotted mt-8 pt-6">
-        <h2 className="text-lg font-semibold">Fees</h2>
-        <p className="mt-1 text-sm text-secondary-text">
-          Temporary amounts for one person, kept separate from shares.
-        </p>
-        <ul className="mt-4 space-y-2">
-          {fees.map((f) => (
-            <li key={f.id} className="flex min-h-12 items-center justify-between gap-2">
-              <span>
-                {nicknameOf(f.person_id)}: {f.label} <span className="tnum">{rm(f.amount_sen)}</span>
-                <span className="ml-2 text-sm text-secondary-text">from {f.from_month}</span>
-              </span>
-              <Button variant="ghost" size="sm" onClick={() =>
-                act(() => api(`/api/fees/${f.id}`, { method: "DELETE" }), "Fee removed")
-              }>
-                Remove
-              </Button>
-            </li>
-          ))}
-          {fees.length === 0 && <li className="text-sm text-secondary-text">No fees.</li>}
-        </ul>
-        {people.length > 0 && (
-          <AddFee
-            people={people}
-            onAdd={(personId, label, amountSen, fromMonth) =>
-              act(() => api("/api/fees", {
-                method: "POST",
-                body: JSON.stringify({ personId, label, amountSen, fromMonth }),
-              }), "Fee added")
-            }
+          {/* Live rent preview, computed by src/engine only */}
+          <RentPreview
+            places={places}
+            occupancies={occupancies}
+            adjustments={adjustments}
+            currentMonth={setup.currentMonth}
+            defaultRentSen={setup.rentAmountSen}
+            houseRounding={house.rounding === "up5" ? "up5" : "exact"}
           />
-        )}
-      </section>
+        </section>
+      )}
 
       {/* Rounding */}
       <section className="rule-dotted mt-8 pt-6">
@@ -372,6 +507,180 @@ export default function SettingsPage() {
   );
 }
 
+// The first step that still needs something. Null when the guided part
+// is complete: start on the optional step so it can be skipped in view.
+function nextStep(setup: Setup): StepKey {
+  if (setup.places.length === 0) return "rooms";
+  if (setup.people.length === 0) return "people";
+  if (setup.occupancies.length === 0) return "lives-where";
+  return "differences";
+}
+
+// The Next button at the foot of a step.
+function StepNext({
+  next,
+  setStep,
+  disabled,
+}: {
+  next: StepKey;
+  setStep: (s: StepKey) => void;
+  disabled?: boolean;
+}) {
+  const nextLabel = STEPS.find((s) => s.key === next)?.label ?? "Next";
+  return (
+    <div className="mt-4">
+      <Button
+        size="lg"
+        className="h-12 w-full text-base"
+        disabled={disabled}
+        onClick={() => setStep(next)}
+      >
+        {disabled ? "Add something first" : `Next: ${nextLabel}`}
+      </Button>
+    </div>
+  );
+}
+
+// Live rent preview (step 4). The manager types a rent amount and sees
+// each room's per-person rent, computed by src/engine's splitBill with
+// the "adjusted" method — the same function that computes real rent
+// bills. No other maths.
+function RentPreview({
+  places,
+  occupancies,
+  adjustments,
+  currentMonth,
+  defaultRentSen,
+  houseRounding,
+}: {
+  places: Place[];
+  occupancies: Occupancy[];
+  adjustments: Adjustment[];
+  currentMonth: string;
+  defaultRentSen: number | null;
+  houseRounding: "exact" | "up5";
+}) {
+  const [rentText, setRentText] = useState(() =>
+    defaultRentSen !== null ? (defaultRentSen / 100).toString() : ""
+  );
+  const [month, setMonth] = useState(currentMonth);
+
+  const rentSen = parseRM(rentText);
+
+  // The latest adjustment at or before the month, per place: the same
+  // rule buildEngineConfig applies to rent bills.
+  const adjustmentSen = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const place of places) {
+      const adj = adjustments
+        .filter((a) => a.place_id === place.id && a.from_month <= month)
+        .sort((a, b) => b.from_month.localeCompare(a.from_month))[0];
+      map[place.id] = adj ? adj.amount_sen : 0;
+    }
+    return map;
+  }, [places, adjustments, month]);
+
+  const result = useMemo(() => {
+    if (rentSen === null || rentSen <= 0 || occupancies.length === 0) return null;
+    const members: Member[] = occupancies
+      .filter((o) => o.from_month <= month && (o.to_month === null || o.to_month >= month))
+      .map((o) => ({ personId: o.person_id, placeId: o.place_id }));
+    if (members.length === 0) return null;
+    const enginePeople: EnginePerson[] = members.map((m, i) => ({ id: m.personId, sort: i }));
+    const enginePlaces: EnginePlace[] = places.map((p, i) => ({ id: p.id, hasAc: p.has_ac, sort: i }));
+    const bill: Bill = {
+      amountSen: rentSen,
+      type: "rent",
+      method: "adjusted",
+      config: { adjustments: adjustmentSen },
+      members,
+    };
+    return splitBill({ bill, members, places: enginePlaces, people: enginePeople, rounding: houseRounding });
+  }, [rentSen, occupancies, places, adjustmentSen, houseRounding, month, currentMonth]);
+
+  const placeOf = (id: string) => places.find((p) => p.id === id)?.label ?? "?";
+
+  // Group shares by room, in the room order of the place table.
+  function roomRows(shares: Array<{ personId: string; amountSen: number }>) {
+    const byPlace = new Map<string, { placeId: string; people: number; perPersonSen: number }>();
+    for (const share of shares) {
+      const occ = occupancies.find(
+        (o) =>
+          o.person_id === share.personId &&
+          o.from_month <= month &&
+          (o.to_month === null || o.to_month >= month)
+      );
+      if (!occ) continue;
+      const row = byPlace.get(occ.place_id);
+      if (row) row.people += 1;
+      else byPlace.set(occ.place_id, { placeId: occ.place_id, people: 1, perPersonSen: share.amountSen });
+    }
+    return places
+      .filter((p) => byPlace.has(p.id))
+      .map((p) => byPlace.get(p.id)!)
+      .sort((a, b) => places.findIndex((p) => p.id === a.placeId) - places.findIndex((p) => p.id === b.placeId));
+  }
+
+  return (
+    <div className="rule-dotted mt-8 pt-6">
+      <h3 className="text-base font-semibold">Rent preview</h3>
+      <p className="mt-1 text-sm text-secondary-text">
+        Type a rent to see each room&apos;s share per person before you add
+        the rent bill.
+      </p>
+      <div className="mt-3 grid gap-2">
+        <Field>
+          <FieldLabel htmlFor="preview-rent">Rent (RM)</FieldLabel>
+          <Input
+            id="preview-rent"
+            inputMode="decimal"
+            value={rentText}
+            onChange={(e) => setRentText(e.target.value)}
+            placeholder={defaultRentSen !== null ? rm(defaultRentSen) : "e.g. 1300"}
+          />
+        </Field>
+        <MonthSelect aria-label="Preview month" value={month} onValueChange={setMonth} />
+      </div>
+
+      {result && result.ok && (
+        <>
+          <ul className="mt-4 space-y-2">
+            {roomRows(result.shares).map((row) => (
+              <li key={row.placeId} className="flex min-h-12 items-baseline justify-between gap-2">
+                <span className="font-medium">
+                  {placeOf(row.placeId)}
+                  <span className="ml-2 text-sm text-secondary-text">
+                    {row.people} {row.people === 1 ? "person" : "people"}
+                  </span>
+                </span>
+                <span className="tnum">{rm(row.perPersonSen)} each</span>
+              </li>
+            ))}
+          </ul>
+          {result.surplusSen !== undefined && result.surplusSen > 0 && (
+            <p className="mt-2 text-sm text-secondary-text">
+              Rounding surplus: <span className="tnum">{rm(result.surplusSen)}</span> over the rent.
+            </p>
+          )}
+        </>
+      )}
+      {result && !result.ok && (
+        <p role="alert" className="mt-3 text-sm text-error">
+          {result.error.message}
+        </p>
+      )}
+      {!result && rentText.trim() !== "" && rentSen === null && (
+        <p className="mt-3 text-sm text-error">Enter ringgit, like 1300 or 1299.90</p>
+      )}
+      {!result && rentSen === null && rentText.trim() === "" && (
+        <p className="mt-3 text-sm text-secondary-text">
+          No rent typed yet. With no room differences, rent splits equally.
+        </p>
+      )}
+    </div>
+  );
+}
+
 // ---- Small add forms ----
 
 function AddPlace({ onAdd }: { onAdd: (label: string, hasAc: boolean) => void }) {
@@ -389,14 +698,14 @@ function AddPlace({ onAdd }: { onAdd: (label: string, hasAc: boolean) => void })
       }}
     >
       <Field>
-        <FieldLabel htmlFor="new-place">Add a place</FieldLabel>
+        <FieldLabel htmlFor="new-place">Add a room</FieldLabel>
         <div className="flex gap-2">
           <Input id="new-place" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={60} placeholder="e.g. Master bedroom" />
           <Button type="submit">Add</Button>
         </div>
         <div className="flex min-h-12 items-center gap-2">
           <Checkbox id="new-place-ac" checked={hasAc} onCheckedChange={(v) => setHasAc(v === true)} />
-          <Label htmlFor="new-place-ac" className="font-normal">This place has air conditioning</Label>
+          <Label htmlFor="new-place-ac" className="font-normal">This room has air conditioning</Label>
         </div>
       </Field>
     </form>
@@ -464,12 +773,12 @@ function AddOccupancy({
             ))}
           </select>
           <select
-            aria-label="Place"
+            aria-label="Room"
             value={placeId}
             onChange={(e) => setPlaceId(e.target.value)}
             className="h-12 rounded-md border border-hairline bg-card px-3 text-base"
           >
-            <option value="">Place</option>
+            <option value="">Room</option>
             {places.map((p) => (
               <option key={p.id} value={p.id}>{p.label}</option>
             ))}
@@ -514,7 +823,7 @@ function AddAdjustment({
       }}
     >
       <Field>
-        <FieldLabel htmlFor="adj-place">Set an adjustment</FieldLabel>
+        <FieldLabel htmlFor="adj-place">Set a room difference</FieldLabel>
         <div className="grid gap-2">
           <select
             id="adj-place"
@@ -522,7 +831,7 @@ function AddAdjustment({
             onChange={(e) => setPlaceId(e.target.value)}
             className="h-12 rounded-md border border-hairline bg-card px-3 text-base"
           >
-            <option value="">Place</option>
+            <option value="">Room</option>
             {places.map((p) => (
               <option key={p.id} value={p.id}>{p.label}</option>
             ))}
@@ -540,7 +849,7 @@ function AddAdjustment({
             value={fromMonth}
             onValueChange={setFromMonth}
           />
-          <Button type="submit">Save adjustment</Button>
+          <Button type="submit">Save difference</Button>
         </div>
       </Field>
     </form>

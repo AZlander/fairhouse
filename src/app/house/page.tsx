@@ -16,6 +16,7 @@ import {
   UnpaidPerson,
   NavLink,
 } from "./dashboard-parts";
+import { monthLabel } from "@/lib/months";
 
 export const instant = false;
 
@@ -240,7 +241,7 @@ export default async function HousePage({
           {/* My total for the month: the hero number, status below */}
           {view.mine && (
             <section className="rule-dotted mt-4 pt-6">
-              <p className="text-sm text-secondary-text">My total for {selected}</p>
+              <p className="text-sm text-secondary-text">My total for {monthLabel(selected)}</p>
               <p className="tnum mt-1 text-5xl font-semibold tracking-tight text-ink">
                 {rm(view.mine.dueSen)}
               </p>
@@ -297,7 +298,7 @@ export default async function HousePage({
                   <li key={h.month}>
                     <Link href={`/house/history/${h.month}`} className="block">
                       <div className="flex items-baseline justify-between gap-2">
-                        <span className="font-medium">{h.month}</span>
+                        <span className="font-medium">{monthLabel(h.month)}</span>
                         <span className="text-sm text-secondary-text">{h.label}</span>
                       </div>
                       <div className="mt-1 flex justify-between text-sm">

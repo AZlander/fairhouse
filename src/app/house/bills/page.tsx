@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
+import { monthLabel } from "@/lib/months";
 
 type BillRow = {
   id: string;
@@ -82,7 +83,7 @@ function BillsList() {
     <main className="mx-auto w-full max-w-md px-6 pb-16 pt-16">
       <div className="flex items-baseline justify-between">
         <h1 className="text-3xl font-semibold tracking-tight">Bills</h1>
-        <span className="text-secondary-text">{month}</span>
+        <span className="text-secondary-text">{monthLabel(month)}</span>
       </div>
 
       <div className="rule-dotted mt-8 pt-6">
