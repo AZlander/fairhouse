@@ -6,6 +6,7 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { monthLabel } from "@/lib/months";
 
 type PriceView = { placeId: string; label: string; priceSen: number };
 
@@ -36,6 +37,9 @@ function SwapBody() {
   const [isManager, setIsManager] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // "Open another round" is hidden while a round is open: the server
+  // refuses a second open round for the same month.
+  const hasOpenRound = rounds?.some((r) => r.status === "open") ?? false;
 
   const load = useCallback(async () => {
     if (!month) return;
@@ -125,13 +129,35 @@ function SwapBody() {
     <main className="mx-auto w-full max-w-md px-6 pb-16 pt-16">
       <div className="flex items-baseline justify-between">
         <h1 className="text-3xl font-semibold tracking-tight">Swap check</h1>
-        <span className="text-secondary-text">{month}</span>
+        <span className="text-secondary-text">{monthLabel(month)}</span>
       </div>
 
-      <p className="mt-4 text-secondary-text">
-        At these prices, which place would you choose? It is a conversation
-        aid — it does not prove fairness.
-      </p>
+      <div className="mt-4">
+        <h2 className="text-lg font-semibold">Would you swap rooms?</h2>
+        <p className="mt-2 text-secondary-text">
+          Each room has a monthly price per person. Look at the prices and
+          pick the room you would rather have. Happy where you are? Pick your
+          own room.
+        </p>
+        <p className="mt-2 text-secondary-text">
+          Your answer is private. When the round closes, everyone sees only
+          how many people picked each room.
+        </p>
+        <p className="mt-2 text-secondary-text">
+          If everyone keeps their own room, the prices are fair for this
+          house. If not, the manager changes the prices and asks again.
+        </p>
+        <details className="mt-3">
+          <summary className="text-sm font-medium text-secondary-text">
+            Good to know
+          </summary>
+          <ul className="mt-2 space-y-1 text-sm text-secondary-text">
+            <li>In a small house, people may guess who picked what.</li>
+            <li>It helps the house talk; it is not proof.</li>
+            <li>If someone has not answered, it does not show agreement.</li>
+          </ul>
+        </details>
+      </div>
 
       {error && (
         <p role="alert" className="mt-4 rounded-md border border-error/30 bg-error/5 p-3 text-sm text-error">
@@ -208,6 +234,9 @@ function SwapBody() {
                         Picking your own place means you are happy with it. You
                         can change your pick until the round closes.
                       </p>
+                      <p className="mt-1 text-sm text-secondary-text">
+                        Pick the room you would rather live in at these prices.
+                      </p>
                     </div>
                   )}
 
@@ -250,7 +279,9 @@ function SwapBody() {
                     <p className="mt-2 text-secondary-text">
                       {round.answered < round.eligible
                         ? "Some people have not answered, so this does not show agreement."
-                        : "At least one person prefers another place."}
+                        : isManager
+                          ? "Someone would rather have another room. Try changing that room's difference by RM5 in Settings, then open another round."
+                          : "At least one person prefers another place."}
                     </p>
                   )}
                 </div>
@@ -258,23 +289,13 @@ function SwapBody() {
             </section>
           ))}
 
-          {isManager && (
+          {isManager && !hasOpenRound && (
             <Button size="lg" className="h-12 w-full text-base" disabled={busy} onClick={openRound}>
               Open another round
             </Button>
           )}
         </div>
       )}
-
-      {/* The three limits, in plain words (5.6) */}
-      <section className="rule-dotted mt-10 pt-6">
-        <h2 className="text-sm font-semibold">What this can and cannot tell you</h2>
-        <ul className="mt-2 space-y-1 text-sm text-secondary-text">
-          <li>In a small house, people may still guess who chose what, especially for a one-person place.</li>
-          <li>It is a conversation aid. It does not prove fairness, and people can answer tactically.</li>
-          <li>A round with missing answers shows how many answered and never claims agreement.</li>
-        </ul>
-      </section>
 
       <div className="mt-8">
         <Link href={`/house?month=${month}`} className="underline">

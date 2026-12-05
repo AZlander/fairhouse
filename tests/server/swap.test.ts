@@ -124,6 +124,7 @@ describe.skipIf(!dbAvailable)("swap check (5.6)", () => {
   it("T10: prices are Master 285.10, Regular 257.60, Single 247.60", async () => {
     const round = await openSwapRound(ctx.house.id, "2026-12", []);
     const view = await getSwapRoundView(ctx.house.id, round.id, null);
+    await closeSwapRound(ctx.house.id, round.id);
 
     const byLabel: Record<string, number> = {};
     for (const p of view.prices) byLabel[p.label] = p.priceSen;
@@ -134,11 +135,23 @@ describe.skipIf(!dbAvailable)("swap check (5.6)", () => {
     });
   });
 
+  it("opening a second round while one is open returns 409", async () => {
+    const round = await openSwapRound(ctx.house.id, "2026-12", []);
+    await expect(
+      openSwapRound(ctx.house.id, "2026-12", [])
+    ).rejects.toMatchObject({ status: 409, message: "Close the open round first" });
+    // After closing, opening again is allowed.
+    await closeSwapRound(ctx.house.id, round.id);
+    const next = await openSwapRound(ctx.house.id, "2026-12", []);
+    await closeSwapRound(ctx.house.id, next.id);
+  });
+
   it("while open: only x of n; no names, no choices, no counts", async () => {
     const round = await openSwapRound(ctx.house.id, "2026-12", []);
     await saveChoice(ctx.house.id, round.id, ctx.people.A, ctx.places.single.id);
 
     const view = await getSwapRoundView(ctx.house.id, round.id, ctx.people.E);
+    await closeSwapRound(ctx.house.id, round.id);
     expect(view.status).toBe("open");
     expect(view.answered).toBe(1);
     expect(view.eligible).toBe(5);
@@ -208,6 +221,7 @@ describe.skipIf(!dbAvailable)("swap check (5.6)", () => {
     await expect(
       saveChoice(ctx.house.id, round.id, outsider.id, ctx.places.single.id)
     ).rejects.toMatchObject({ status: 403 });
+    await closeSwapRound(ctx.house.id, round.id);
     await prisma.person.delete({ where: { id: outsider.id } });
   });
 });

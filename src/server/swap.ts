@@ -42,6 +42,16 @@ export async function openSwapRound(
     throw new ApiError(400, "INVALID", "Pick a month for the swap check");
   }
 
+  // One open round per month: a new one is blocked until the manager
+  // closes the open round.
+  const open = await prisma.swap_round.findFirst({
+    where: { house_id: houseId, month, status: "open" },
+    select: { id: true },
+  });
+  if (open) {
+    throw new ApiError(409, "ROUND_OPEN", "Close the open round first");
+  }
+
   const billRows = await prisma.bill.findMany({
     where: { house_id: houseId, month },
     include: { members: { select: { person_id: true } } },

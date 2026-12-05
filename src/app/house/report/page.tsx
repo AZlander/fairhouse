@@ -79,6 +79,9 @@ function ReportBody() {
   const [payOpen, setPayOpen] = useState<string | null>(null);
   // Payment id whose Undo is in its confirm step.
   const [undoOpen, setUndoOpen] = useState<string | null>(null);
+  // Close-the-month confirm panel: shown only when someone is unpaid.
+  const [confirmingClose, setConfirmingClose] = useState(false);
+  const [closing, setClosing] = useState(false);
 
   const load = useCallback(async () => {
     if (!month) return;
@@ -121,6 +124,8 @@ function ReportBody() {
 
   const charged = view.house.sharesTotalSen + view.house.feesTotalSen;
   const difference = charged - view.house.billsTotalSen - view.house.surplusSen;
+  // People with a balance left, from the report already on screen.
+  const unpaidBeforeClose = view.unpaid;
   const paymentsByPerson = new Map<string, PaymentView[]>();
   for (const pay of view.payments ?? []) {
     const list = paymentsByPerson.get(pay.personId) ?? [];
@@ -158,26 +163,31 @@ function ReportBody() {
     await load();
   }
 
-  async function closeMonth() {
-    const res = await fetch(`/api/months/${month}/close`, { method: "POST" });
-    const data = await res.json();
-    if (!res.ok) {
-      setError(data.message ?? "Could not close the month");
+  // Unpaid names worked out from the report already on screen, so the
+  // close is confirmed BEFORE any API call, never closed-then-reopened.
+  function askCloseMonth() {
+    if (unpaidBeforeClose.length > 0) {
+      setConfirmingClose(true);
       return;
     }
-    const unpaidList: string[] = data.unpaid ?? [];
-    if (unpaidList.length > 0) {
-      const proceed = confirm(
-        `Not paid yet: ${unpaidList.join(", ")}. Close the month anyway?`
-      );
-      if (!proceed) {
-        // The month is already closed by the API; reopen immediately.
-        await fetch(`/api/months/${month}/reopen`, { method: "POST" });
+    closeMonth();
+  }
+
+  async function closeMonth() {
+    setClosing(true);
+    try {
+      const res = await fetch(`/api/months/${month}/close`, { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.message ?? "Could not close the month");
         return;
       }
+      setConfirmingClose(false);
+      setError(null);
+      await load();
+    } finally {
+      setClosing(false);
     }
-    setError(null);
-    load();
   }
 
   async function reopenMonth() {
@@ -297,14 +307,39 @@ function ReportBody() {
       </section>
 
       <div className="mt-8">
-        {view.manager && view.status === "open" && (
+        {view.manager && view.status === "open" && !confirmingClose && (
           <button
             type="button"
             className="min-h-12 w-full rounded-md border border-hairline px-4 text-base font-medium active:bg-muted"
-            onClick={closeMonth}
+            onClick={askCloseMonth}
           >
             Close this month
           </button>
+        )}
+        {view.manager && view.status === "open" && confirmingClose && (
+          <div className="rounded-md border border-amber/40 bg-amber/10 p-3">
+            <p className="text-sm font-medium text-amber">
+              Not paid yet: {unpaidBeforeClose.join(", ")}. Close the month
+              anyway?
+            </p>
+            <div className="mt-3 flex gap-2">
+              <Button
+                variant="outline"
+                className="h-10 px-4"
+                onClick={() => setConfirmingClose(false)}
+                disabled={closing}
+              >
+                Keep it open
+              </Button>
+              <Button
+                className="h-10 px-4"
+                onClick={closeMonth}
+                disabled={closing}
+              >
+                {closing ? "Closing..." : "Close month"}
+              </Button>
+            </div>
+          </div>
         )}
         {view.manager && view.status === "closed" && (
           <button
