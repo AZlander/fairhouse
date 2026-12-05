@@ -91,12 +91,25 @@ export type Line =
       billSen: number;
       people: number;
       baseSen: number;
+      // Newer lines carry the subtraction the base came from, so the
+      // sentence can show it. Older stored lines have none of these and
+      // still format (without the subtraction clause).
+      noun?: "rent" | "bill"; // what the bill is called in the sentence
+      deductionSen?: number; // subtracted from the bill before the split
+      deductionPeople?: number; // gap only: how many pay the deduction
+      deductionEachSen?: number; // gap only: the per-person deduction
     }
   | { kind: "rent_adjustment"; placeId: string; adjustmentSen: number }
   | { kind: "ac_gap"; gapSen: number }
   | { kind: "percent_share"; bp: number; billSen: number; shareSen: number }
   | { kind: "custom_amount"; amountSen: number }
-  | { kind: "rounding_note"; note: "leftover_sen" | "rounded_up_5" };
+  | {
+      kind: "rounding_note";
+      note: "leftover_sen" | "rounded_up_5";
+      // leftover_sen only: the extra sen this person received. Only
+      // receivers get the line; nobody else sees a leftover line.
+      extraSen?: number;
+    };
 
 export type Share = {
   personId: string;

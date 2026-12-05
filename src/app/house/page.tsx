@@ -8,6 +8,7 @@ import { getPrisma } from "@/server/db";
 import { getMyMonthTotal } from "@/server/report";
 import { hasOpenRound } from "@/server/swap";
 import { buttonVariants } from "@/components/ui/button";
+import MonthSelect from "@/components/MonthSelect";
 
 export const instant = false;
 
@@ -103,13 +104,7 @@ export default async function HousePage({
           <label htmlFor="month" className="text-sm font-medium">
             Month
           </label>
-          <input
-            id="month"
-            name="month"
-            type="month"
-            defaultValue={selected}
-            className="h-12 min-w-0 flex-1 rounded-md border border-hairline bg-card px-3 text-base"
-          />
+          <MonthSelect id="month" name="month" defaultValue={selected} className="flex-1" />
           <button
             type="submit"
             className="h-12 shrink-0 rounded-md border border-hairline px-4 text-base font-medium active:bg-muted"

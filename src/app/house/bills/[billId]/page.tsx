@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { readSession } from "@/server/sessions";
 import { getBill } from "@/server/bills";
+import { getMonthStatus } from "@/server/months";
 import { getPrisma } from "@/server/db";
 import BillEditor from "../BillEditor";
 import type { BillFormState } from "../BillEditor";
@@ -31,6 +32,8 @@ export default async function EditBillPage({
   const nicknames: Record<string, string> = {};
   for (const p of people) nicknames[p.id] = p.nickname;
 
+  const monthStatus = await getMonthStatus(session.houseId, bill.month);
+
   const config = bill.config as Record<string, unknown>;
   const initial: BillFormState = {
     month: bill.month,
@@ -50,6 +53,7 @@ export default async function EditBillPage({
       initial={initial}
       people={people}
       nicknames={nicknames}
+      monthClosed={monthStatus?.status === "closed"}
     />
   );
 }

@@ -294,6 +294,68 @@ export async function deleteBill(houseId: string, billId: string) {
   await prisma.bill.delete({ where: { id: billId } });
 }
 
+// Boot-time migration for the "Why do I pay this?" lines: rewrite the
+// stored structured lines of OPEN LIVE months with the current engine
+// output. Closed months keep their frozen copy and are never touched.
+// Amounts are never changed: each bill_share row keeps its amount_sen and
+// only lines is rewritten; a row whose re-split amount disagrees with the
+// stored amount (inputs changed since the save) keeps its old lines too.
+// Idempotent: rows whose lines are already current are skipped. Called at
+// server boot from src/instrumentation.ts.
+export async function rewriteOpenLiveLines(): Promise<void> {
+  const prisma = getPrisma();
+  const houses = await prisma.house.findMany({ select: { id: true } });
+
+  for (const { id: houseId } of houses) {
+    const closedMonths = await prisma.house_month.findMany({
+      where: { house_id: houseId, status: "closed" },
+      select: { month: true },
+    });
+    const closed = closedMonths.map((m) => m.month);
+    const bills = await prisma.bill.findMany({
+      where: { house_id: houseId, month: { notIn: closed } },
+      include: { members: { select: { person_id: true, percent_bp: true, custom_sen: true } } },
+    });
+
+    for (const bill of bills) {
+      const input: BillInput = {
+        month: bill.month,
+        type: bill.type as BillInput["type"],
+        label: bill.label,
+        amountSen: bill.amount_sen,
+        method: bill.method as BillInput["method"],
+        memberIds: bill.members.map((m) => m.person_id),
+        config: bill.config as Record<string, unknown>,
+      };
+
+      let result: Awaited<ReturnType<typeof splitBill>>;
+      try {
+        const ctx = await buildEngineContext(houseId, input);
+        result = splitBill(ctx);
+      } catch {
+        continue; // e.g. a member with no occupancy that month: keep old lines
+      }
+      if (!result.ok) continue; // invalid now: keep the old lines
+
+      for (const share of result.shares) {
+        const stored = await prisma.bill_share.findUnique({
+          where: { bill_id_person_id: { bill_id: bill.id, person_id: share.personId } },
+          select: { amount_sen: true, lines: true },
+        });
+        if (!stored || stored.amount_sen !== share.amountSen) continue;
+        if (JSON.stringify(stored.lines) === JSON.stringify(share.lines)) continue;
+        // updateMany, not update: a house (e.g. an expired demo) can be
+        // deleted between the read and the write; a missing row is not an
+        // error for a boot-time migration.
+        await prisma.bill_share.updateMany({
+          where: { bill_id: bill.id, person_id: share.personId },
+          data: { lines: share.lines as unknown as object },
+        });
+      }
+    }
+  }
+}
+
 // Recalculate all open live months' bills. Called when occupancy,
 // adjustments or rounding change (section 4: open live months only).
 export async function recalculateOpenLiveMonths(houseId: string) {

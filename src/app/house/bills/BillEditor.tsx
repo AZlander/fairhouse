@@ -3,13 +3,17 @@
 // Shared bill editor: month, type, label, amount, method, members, config.
 // Live preview of everyone's share before saving, with "Why do I pay
 // this?" lines. All splits run on the server through src/engine.
-import { useCallback, useEffect, useMemo, useState } from "react";
+// A closed month makes the form read-only; the manager is told to reopen
+// the month from the report. Every save shows a result: a plain-words
+// error, or "Saved" before returning to the bills list.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
+import MonthSelect from "@/components/MonthSelect";
 
 export type PersonOption = { id: string; nickname: string; active: boolean };
 
@@ -44,6 +48,16 @@ const METHODS = [
   { value: "percent", label: "Percentages", hint: "Set each person's share" },
   { value: "custom", label: "Custom amounts", hint: "Type each person's amount" },
 ] as const;
+
+const MONTH_NAMES = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+
+function monthName(month: string): string {
+  const mm = Number(month.split("-")[1]);
+  return MONTH_NAMES[mm - 1] ?? "This month";
+}
 
 function rm(sen: number): string {
   return `RM${(sen / 100).toFixed(2)}`;
@@ -85,6 +99,7 @@ export default function BillEditor({
   people,
   nicknames,
   allSelected,
+  monthClosed = false,
 }: {
   mode: "new" | "edit";
   billId?: string;
@@ -93,6 +108,7 @@ export default function BillEditor({
   people: PersonOption[];
   nicknames: Record<string, string>;
   allSelected?: string[];
+  monthClosed?: boolean;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -105,11 +121,25 @@ export default function BillEditor({
   }));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const update = (patch: Partial<BillFormState>) =>
+  useEffect(
+    () => () => {
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+    },
+    []
+  );
+
+  // Any edit clears the error: it described the form as it was.
+  const update = (patch: Partial<BillFormState>) => {
+    if (error) setError(null);
     setState((s) => ({ ...s, ...patch }));
+  };
 
   const amountSen = useMemo(() => parseRM(state.amount), [state.amount]);
 
@@ -158,10 +188,21 @@ export default function BillEditor({
     return () => clearTimeout(t);
   }, [runPreview]);
 
+  // Re-run when the page is shown again: bfcache restores (back button)
+  // and returning to this tab. The stored data may have changed meanwhile.
+  useEffect(() => {
+    window.addEventListener("pageshow", runPreview);
+    window.addEventListener("focus", runPreview);
+    return () => {
+      window.removeEventListener("pageshow", runPreview);
+      window.removeEventListener("focus", runPreview);
+    };
+  }, [runPreview]);
+
   async function save() {
     const body = payload();
     if (!body) {
-      setError("Enter the amount as ringgit, like 150 or 63.40");
+      setError("Enter ringgit and sen, like 63.01");
       return;
     }
     if (!state.label.trim()) {
@@ -189,16 +230,38 @@ export default function BillEditor({
           body: JSON.stringify({ version, bill: body }),
         });
       }
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(data.message ?? "Could not save the bill");
         return;
       }
-      router.push(`/house/bills?month=${state.month}`);
+      setSaved(true);
+      saveTimer.current = setTimeout(() => {
+        router.push(`/house/bills?month=${state.month}`);
+      }, 700);
     } catch {
-      setError("Could not save the bill");
+      setError("Could not save the bill. Check your connection and try again.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function deleteThisBill() {
+    if (!billId) return;
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/bills/${billId}`, { method: "DELETE" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.message ?? "Could not delete that bill");
+        setConfirmingDelete(false);
+        return;
+      }
+      router.push(`/house/bills?month=${state.month}`);
+    } catch {
+      setError("Could not delete that bill. Check your connection and try again.");
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -211,9 +274,21 @@ export default function BillEditor({
         {mode === "new" ? "Add a bill" : "Edit bill"}
       </h1>
 
+      {saved && (
+        <p role="status" className="mt-4 rounded-md border border-ledger/30 bg-ledger/5 p-3 text-sm font-medium text-ledger">
+          Saved
+        </p>
+      )}
+
       {error && (
         <p role="alert" className="mt-4 rounded-md border border-error/30 bg-error/5 p-3 text-sm text-error">
           {error}
+        </p>
+      )}
+
+      {monthClosed && (
+        <p className="mt-4 rounded-md border border-amber/40 bg-amber/10 p-3 text-sm text-amber">
+          {monthName(state.month)} is closed. Reopen it from the report to make changes.
         </p>
       )}
 
@@ -221,17 +296,16 @@ export default function BillEditor({
         className="rule-dotted mt-8 grid gap-4 pt-6"
         onSubmit={(e) => {
           e.preventDefault();
-          save();
+          if (!monthClosed) save();
         }}
       >
         <Field>
           <FieldLabel htmlFor="bill-month">Month</FieldLabel>
-          <input
+          <MonthSelect
             id="bill-month"
-            type="month"
             value={state.month}
-            onChange={(e) => update({ month: e.target.value })}
-            className="h-12 rounded-md border border-hairline bg-card px-3 text-base"
+            disabled={monthClosed}
+            onValueChange={(month) => update({ month })}
           />
         </Field>
 
@@ -240,6 +314,7 @@ export default function BillEditor({
           <select
             id="bill-type"
             value={state.type}
+            disabled={monthClosed}
             onChange={(e) => update({ type: e.target.value })}
             className="h-12 rounded-md border border-hairline bg-card px-3 text-base"
           >
@@ -254,6 +329,7 @@ export default function BillEditor({
           <Input
             id="bill-label"
             value={state.label}
+            disabled={monthClosed}
             onChange={(e) => update({ label: e.target.value })}
             placeholder="e.g. December electricity"
             maxLength={60}
@@ -265,6 +341,7 @@ export default function BillEditor({
           <Input
             id="bill-amount"
             value={state.amount}
+            disabled={monthClosed}
             onChange={(e) => update({ amount: e.target.value })}
             inputMode="decimal"
             placeholder="e.g. 150.00"
@@ -276,6 +353,7 @@ export default function BillEditor({
           <select
             aria-label="Split method"
             value={state.method}
+            disabled={monthClosed}
             onChange={(e) => update({ method: e.target.value, config: {} })}
             className="h-12 rounded-md border border-hairline bg-card px-3 text-base"
           >
@@ -288,7 +366,7 @@ export default function BillEditor({
           </p>
         </Field>
 
-        <MethodConfig state={state} update={update} nameOf={nameOf} />
+        <MethodConfig state={state} update={update} nameOf={nameOf} disabled={monthClosed} />
 
         <Field>
           <FieldLabel>Who shares this bill</FieldLabel>
@@ -297,6 +375,7 @@ export default function BillEditor({
               <li key={p.id} className="flex min-h-12 items-center gap-3">
                 <Checkbox
                   id={`member-${p.id}`}
+                  disabled={monthClosed}
                   checked={state.memberIds.includes(p.id)}
                   onCheckedChange={(v) =>
                     update({
@@ -315,10 +394,53 @@ export default function BillEditor({
           </ul>
         </Field>
 
-        <Button type="submit" size="lg" className="h-12 w-full text-base" disabled={saving}>
+        <Button
+          type="submit"
+          size="lg"
+          className="h-12 w-full text-base"
+          disabled={saving || monthClosed}
+        >
           {saving ? "Saving..." : "Save bill"}
         </Button>
       </form>
+
+      {/* Delete lives on the edit page, with an in-page confirm step. */}
+      {mode === "edit" && !monthClosed && !saved && (
+        <div className="rule-dotted mt-8 pt-6">
+          {confirmingDelete ? (
+            <div className="rounded-md border border-error/30 bg-error/5 p-3">
+              <p className="text-sm text-error">
+                Delete &ldquo;{state.label}&rdquo;? Its shares go with it.
+              </p>
+              <div className="mt-3 flex gap-2">
+                <Button
+                  variant="outline"
+                  className="h-10 px-4"
+                  onClick={() => setConfirmingDelete(false)}
+                >
+                  Keep it
+                </Button>
+                <Button
+                  variant="destructive"
+                  className="h-10 px-4"
+                  onClick={deleteThisBill}
+                  disabled={deleting}
+                >
+                  {deleting ? "Deleting..." : "Delete"}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <Button
+              variant="link"
+              className="text-base text-error"
+              onClick={() => setConfirmingDelete(true)}
+            >
+              Delete this bill
+            </Button>
+          )}
+        </div>
+      )}
 
       {/* Live preview */}
       <section className="rule-dotted mt-8 pt-6" aria-live="polite">
@@ -380,10 +502,12 @@ function MethodConfig({
   state,
   update,
   nameOf,
+  disabled,
 }: {
   state: BillFormState;
   update: (patch: Partial<BillFormState>) => void;
   nameOf: (id: string) => string;
+  disabled?: boolean;
 }) {
   if (state.method === "pools") {
     const c = state.config as { sharedBp?: number; acBp?: number; nonacBp?: number };
@@ -396,9 +520,9 @@ function MethodConfig({
       <Field>
         <FieldLabel>Percentages</FieldLabel>
         <div className="grid gap-2">
-          <LabeledInput label="Shared %" value={(c.sharedBp ?? 0) / 100} onChange={(v) => setBp("sharedBp", v)} />
-          <LabeledInput label="AC %" value={(c.acBp ?? 0) / 100} onChange={(v) => setBp("acBp", v)} />
-          <LabeledInput label="Non-AC %" value={(c.nonacBp ?? 0) / 100} onChange={(v) => setBp("nonacBp", v)} />
+          <LabeledInput label="Shared %" value={(c.sharedBp ?? 0) / 100} onChange={(v) => setBp("sharedBp", v)} disabled={disabled} />
+          <LabeledInput label="AC %" value={(c.acBp ?? 0) / 100} onChange={(v) => setBp("acBp", v)} disabled={disabled} />
+          <LabeledInput label="Non-AC %" value={(c.nonacBp ?? 0) / 100} onChange={(v) => setBp("nonacBp", v)} disabled={disabled} />
           <p className="text-sm text-secondary-text">
             {total === 10000 ? "Totals 100%" : `Totals ${total / 100}% — must be 100%`}
           </p>
@@ -414,6 +538,7 @@ function MethodConfig({
         <FieldLabel>AC difference (RM, per AC person)</FieldLabel>
         <Input
           inputMode="decimal"
+          disabled={disabled}
           value={c.gapSen !== undefined ? (c.gapSen / 100).toString() : ""}
           onChange={(e) => {
             const sen = parseRM(e.target.value);
@@ -438,6 +563,7 @@ function MethodConfig({
               key={id}
               label={nameOf(id)}
               value={(percents[id] ?? 0) / 100}
+              disabled={disabled}
               onChange={(v) => {
                 const num = Math.round(parseFloat(v || "0") * 100);
                 update({
@@ -469,6 +595,7 @@ function MethodConfig({
               key={id}
               label={nameOf(id)}
               value={amounts[id] !== undefined ? amounts[id] / 100 : 0}
+              disabled={disabled}
               onChange={(v) => {
                 const sen = parseRM(v);
                 update({
@@ -489,10 +616,12 @@ function LabeledInput({
   label,
   value,
   onChange,
+  disabled,
 }: {
   label: string;
   value: number;
   onChange: (value: string) => void;
+  disabled?: boolean;
 }) {
   return (
     <div className="flex items-center gap-2">
@@ -500,6 +629,7 @@ function LabeledInput({
       <Input
         inputMode="decimal"
         value={String(value)}
+        disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
       />
     </div>
