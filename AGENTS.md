@@ -23,6 +23,7 @@ A parent `CLAUDE.md` in the home folder describes **Grove**, an unrelated Androi
 8. Do not edit `terms.pdf`, `Additional Information.md` or `Rough Idea (bill splitter).md`.
 9. Never expose the database to the internet (no public TCP domain), and never add maintenance or admin routes, or run shell commands from a route. If production needs fixing, stop and ask the builder first.
 10. Before saying a screen looks right, check it on a phone-sized viewport of the live URL.
+11. Never commit to `main`. Fixes go on the `bugfixes` branch and are merged into `main` only when the builder says merge, with a merge commit, after all tests pass with nothing skipped.
 
 ## Stack
 
