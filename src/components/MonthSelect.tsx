@@ -78,15 +78,21 @@ export default function MonthSelect({
         onChange={(e) => select(e.target.value)}
         className="h-full min-w-0 flex-1 cursor-pointer appearance-none bg-transparent px-1 text-center text-base"
       >
-        {/* The picker is free-ranging; the current month anchors the list. */}
-        {Array.from({ length: 25 }, (_, i) => shift(currentMonth(), i - 12)).map(
-          (m) => (
+        {/* The picker is free-ranging; the current month anchors the list,
+            and the current value is always an option, even when the arrows
+            have moved it outside the 12-months-either-side window. */}
+        {[
+          ...new Set([
+            ...Array.from({ length: 25 }, (_, i) => shift(currentMonth(), i - 12)),
+            month,
+          ]),
+        ]
+          .sort((a, b) => a.localeCompare(b))
+          .map((m) => (
             <option key={m} value={m}>
               {label(m)}
             </option>
-          )
-        )}
-        {!/^(\d{4})-(\d{2})$/.test(month) && <option value={month}>{month}</option>}
+          ))}
       </select>
       <button
         type="button"

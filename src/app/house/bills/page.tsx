@@ -1,9 +1,9 @@
 "use client";
 
 // Bills list for the month (section 7). Manager adds; editing and
-// deleting happen on the bill's own page. The whole row is a tap
-// target, and the bill's type shows only when the label does not
-// already say it.
+// deleting happen on the bill's own page, so only the manager's rows
+// link there. Housemates see the same rows as plain text. The bill's
+// type shows only when the label does not already say it.
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -101,24 +101,40 @@ function BillsList() {
           <ul className="space-y-3">
             {bills.map((b) => (
               <li key={b.id} className="min-h-12">
-                <Link
-                  href={`/house/bills/${b.id}`}
-                  className="flex min-h-12 items-center justify-between gap-2 active:bg-muted"
-                >
-                  <span className="min-w-0">
-                    <span className="font-medium">{b.label || typeLabelOf(b.type)}</span>
-                    {showsType(b.label, b.type) && (
+                {isManager ? (
+                  <Link
+                    href={`/house/bills/${b.id}`}
+                    className="flex min-h-12 items-center justify-between gap-2 active:bg-muted"
+                  >
+                    <span className="min-w-0">
+                      <span className="font-medium">{b.label || typeLabelOf(b.type)}</span>
+                      {showsType(b.label, b.type) && (
+                        <span className="ml-2 text-sm text-secondary-text">
+                          {typeLabelOf(b.type)}
+                        </span>
+                      )}
+                      <span className="tnum ml-2">{rm(b.amountSen)}</span>
                       <span className="ml-2 text-sm text-secondary-text">
-                        {typeLabelOf(b.type)}
+                        {b.members.length} sharing
                       </span>
-                    )}
-                    <span className="tnum ml-2">{rm(b.amountSen)}</span>
-                    <span className="ml-2 text-sm text-secondary-text">
-                      {b.members.length} sharing
+                    </span>
+                    <span aria-hidden className="text-secondary-text">›</span>
+                  </Link>
+                ) : (
+                  // Housemates cannot edit bills: the row is plain text,
+                  // not a link that would only redirect them home.
+                  <span className="flex min-h-12 items-center gap-2">
+                    <span className="min-w-0">
+                      <span className="font-medium">{b.label || typeLabelOf(b.type)}</span>
+                      {showsType(b.label, b.type) && (
+                        <span className="ml-2 text-sm text-secondary-text">
+                          {typeLabelOf(b.type)}
+                        </span>
+                      )}
+                      <span className="tnum ml-2">{rm(b.amountSen)}</span>
                     </span>
                   </span>
-                  <span aria-hidden className="text-secondary-text">›</span>
-                </Link>
+                )}
               </li>
             ))}
           </ul>
