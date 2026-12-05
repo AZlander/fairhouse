@@ -3,7 +3,6 @@
 // Demo house banner: every demo screen shows it. Includes the view-as
 // switch (demo only; the server enforces is_demo and drops manager
 // rights while viewing as someone).
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 export default function DemoBanner({
@@ -19,7 +18,6 @@ export default function DemoBanner({
   managerPersonId: string | null;
   viewingAs: string | null;
 }) {
-  const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -37,7 +35,10 @@ export default function DemoBanner({
         setError(data.message ?? "Could not switch view");
         return;
       }
-      router.refresh();
+      // A refresh reruns the server components but keeps client state, so
+      // pages that fetched data once (Bills, Report, Swap) would still show
+      // the previous view. Reload to remount everything.
+      window.location.reload();
     } finally {
       setBusy(false);
     }
