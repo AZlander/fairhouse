@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import MonthSelect from "@/components/MonthSelect";
+import { rm } from "@/lib/money";
 
 export type PersonOption = { id: string; nickname: string; active: boolean };
 
@@ -60,9 +61,6 @@ function monthName(month: string): string {
   return MONTH_NAMES[mm - 1] ?? "This month";
 }
 
-function rm(sen: number): string {
-  return `RM${(sen / 100).toFixed(2)}`;
-}
 
 function parseRM(text: string): number | null {
   const t = text.trim();
@@ -135,6 +133,26 @@ export default function BillEditor({
     },
     []
   );
+
+  // A visited "Add a bill" page stays alive in the router's page cache, so
+  // opening it again after saving would show the previous bill's values.
+  // While the page is hidden React unmounts effects, and remounts them when
+  // it is shown again, so this runs on every re-visit. Only `mode` is a
+  // dependency on purpose: reading `initial`/`monthParam` fresh avoids
+  // resetting a form the user is already typing into when the month changes.
+  useEffect(() => {
+    if (mode !== "new") return;
+    setState({
+      ...initial,
+      month: initial.month || monthParam,
+      memberIds: allSelected ?? [],
+    });
+    setError(null);
+    setSaved(false);
+    setPreview(null);
+    setPreviewError(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode]);
 
   // Any edit clears the error: it described the form as it was.
   const update = (patch: Partial<BillFormState>) => {

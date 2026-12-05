@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import MonthSelect from "@/components/MonthSelect";
 import { monthLabel } from "@/lib/months";
+import { rm } from "@/lib/money";
 
 type MonthItem = {
   month: string;
@@ -25,9 +26,6 @@ type MyHistoryItem = {
   paidSen: number | null;
 };
 
-function rm(sen: number): string {
-  return `RM${(sen / 100).toFixed(2)}`;
-}
 
 function HistoryBody() {
   const router = useRouter();

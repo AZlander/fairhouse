@@ -8,12 +8,10 @@ import { getRecordedMonth } from "@/server/history";
 import { getMonthReport } from "@/server/report";
 import ReportScreen from "./ReportScreen";
 import RecordedScreen from "./RecordedScreen";
+import { rm } from "@/lib/money";
 
 export const instant = false;
 
-function rm(sen: number): string {
-  return `RM${(sen / 100).toFixed(2)}`;
-}
 
 export default async function MonthDetailPage({
   params,

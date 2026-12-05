@@ -167,7 +167,9 @@ describe.skipIf(!dbAvailable)("house dashboard view", () => {
     expect(view.billsCount).toBe(1);
     expect(view.billsTotalSen).toBe(6000);
     // everyone has a room and there is no rent bill this month
-    expect(view.setupWarnings).toEqual(["No rent bill this month"]);
+    expect(view.setupWarnings).toEqual([
+      { kind: "no-rent", text: "No rent bill this month" },
+    ]);
   });
 
   it("a person with no room this month is a setup warning", async () => {
@@ -185,7 +187,8 @@ describe.skipIf(!dbAvailable)("house dashboard view", () => {
       },
     });
     const view = await getHouseView(houseId, month, null, true);
-    expect(view.setupWarnings[0]).toContain("Late has no room this month");
+    expect(view.setupWarnings[0].text).toContain("Late has no room this month");
+    expect(view.setupWarnings[0].kind).toBe("no-room");
     await prisma.person.delete({ where: { id: late.id } });
   });
 

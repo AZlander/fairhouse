@@ -17,6 +17,7 @@ import {
   NavLink,
 } from "./dashboard-parts";
 import { monthLabel } from "@/lib/months";
+import { rm } from "@/lib/money";
 
 export const instant = false;
 
@@ -25,9 +26,6 @@ function currentMonth(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 }
 
-function rm(sen: number): string {
-  return `RM${(sen / 100).toFixed(2)}`;
-}
 
 export default async function HousePage({
   searchParams,
@@ -198,15 +196,28 @@ export default async function HousePage({
               <ul className="mt-2 space-y-1">
                 {view.setupWarnings.map((w, i) => (
                   <li key={i} className="text-sm text-amber">
-                    {w}
+                    {w.text}
+                    {w.kind === "no-rent" && (
+                      <>
+                        {" "}
+                        <Link
+                          href={`/house/bills/new?month=${selected}`}
+                          className="font-medium text-ledger underline"
+                        >
+                          Add a rent bill
+                        </Link>
+                      </>
+                    )}
                   </li>
                 ))}
               </ul>
-              <div className="mt-2">
-                <Link href="/house/settings" className="text-sm font-medium text-ledger underline">
-                  Open settings
-                </Link>
-              </div>
+              {view.setupWarnings.some((w) => w.kind === "no-room") && (
+                <div className="mt-2">
+                  <Link href="/house/settings" className="text-sm font-medium text-ledger underline">
+                    Open settings
+                  </Link>
+                </div>
+              )}
             </section>
           )}
 
@@ -235,6 +246,53 @@ export default async function HousePage({
                   {view.swap.open ? "Manage the round" : "See the results"}
                 </Link>
               </div>
+            </section>
+          )}
+
+          {/* The manager also pays: the same "My total" and "My bills" the
+              housemate sees, below the manager's house view. */}
+          {view.mine && (
+            <section className="rule-dotted mt-4 pt-6">
+              <p className="text-sm text-secondary-text">My total for {monthLabel(selected)}</p>
+              <p className="tnum mt-1 text-5xl font-semibold tracking-tight text-ink">
+                {rm(view.mine.dueSen)}
+              </p>
+              <p className="mt-2 text-sm font-medium">
+                {view.mine.status === "nothing" ? (
+                  "Nothing due this month"
+                ) : view.mine.status === "paid" ? (
+                  <span className="text-ledger">Paid</span>
+                ) : view.mine.status === "part" ? (
+                  <span className="text-amber">{rm(view.mine.balanceSen)} left to pay</span>
+                ) : (
+                  <span className="text-amber">Not paid yet</span>
+                )}
+              </p>
+              {view.mine.feeLines.length > 0 && (
+                <ul className="mt-2 space-y-0.5 text-sm">
+                  {view.mine.feeLines.map((f, i) => (
+                    <li key={i} className="flex justify-between">
+                      <span className="text-secondary-text">{f.label}</span>
+                      <span className="tnum">{rm(f.amountSen)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+          {view.mine && view.mine.shares.length > 0 && (
+            <section className="rule-dotted mt-4 pt-6">
+              <h2 className="text-lg font-semibold">My bills</h2>
+              <ul className="mt-2">
+                {view.mine.shares.map((s, i) => (
+                  <BillLineWithWhy
+                    key={i}
+                    billLabel={s.billLabel}
+                    amountSen={s.amountSen}
+                    why={s.why}
+                  />
+                ))}
+              </ul>
             </section>
           )}
         </>

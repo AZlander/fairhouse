@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { monthLabel } from "@/lib/months";
+import { rm } from "@/lib/money";
 
 type PriceView = { placeId: string; label: string; priceSen: number };
 
@@ -25,9 +26,6 @@ type RoundView = {
   myPlaceId: string | null;
 };
 
-function rm(sen: number): string {
-  return `RM${(sen / 100).toFixed(2)}`;
-}
 
 function SwapBody() {
   const router = useRouter();

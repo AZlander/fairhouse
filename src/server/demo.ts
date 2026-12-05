@@ -335,6 +335,24 @@ export async function demoViewAs(sessionId: string, personId: string | null): Pr
   });
 }
 
+// Leave the demo: deletes this session row only. The demo house itself is
+// never deleted here; it expires on its own. Refused for non-demo houses.
+export async function demoLeave(sessionId: string): Promise<void> {
+  const prisma = getPrisma();
+  const session = await prisma.session.findUnique({ where: { id: sessionId } });
+  if (!session) throw new ApiError(401, "UNAUTHORIZED", "Open your house link first");
+
+  const house = await prisma.house.findUnique({
+    where: { id: session.house_id },
+    select: { is_demo: true },
+  });
+  if (!house?.is_demo) {
+    throw new ApiError(403, "FORBIDDEN", "Only demo sessions can leave the demo");
+  }
+
+  await prisma.session.delete({ where: { id: sessionId } });
+}
+
 export async function isDemoHouse(houseId: string): Promise<boolean> {
   const prisma = getPrisma();
   const house = await prisma.house.findUnique({

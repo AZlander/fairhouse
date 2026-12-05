@@ -33,7 +33,9 @@ export type HouseView = {
   unpaid: Array<{ personId: string; nickname: string; balanceSen: number }>;
   billsCount: number | null;
   billsTotalSen: number | null;
-  setupWarnings: string[];
+  // Structured so the page can link each warning to its fix: the
+  // no-rent warning goes to "Add a rent bill", the no-room one to Settings.
+  setupWarnings: Array<{ kind: "no-room" | "no-rent"; text: string }>;
   swap: {
     openRoundId: string | null;
     open: SwapRoundView | null;
@@ -49,8 +51,8 @@ async function setupWarningsFor(
   prisma: ReturnType<typeof getPrisma>,
   houseId: string,
   month: string
-): Promise<string[]> {
-  const warnings: string[] = [];
+): Promise<Array<{ kind: "no-room" | "no-rent"; text: string }>> {
+  const warnings: Array<{ kind: "no-room" | "no-rent"; text: string }> = [];
 
   const people = await prisma.person.findMany({
     where: { house_id: houseId, active: true },
@@ -68,11 +70,12 @@ async function setupWarningsFor(
   const withRoom = new Set(occupancies.map((o) => o.person_id));
   const roomless = people.filter((p) => !withRoom.has(p.id));
   if (roomless.length > 0) {
-    warnings.push(
-      `${roomless.map((p) => p.nickname).join(", ")} ${
+    warnings.push({
+      kind: "no-room",
+      text: `${roomless.map((p) => p.nickname).join(", ")} ${
         roomless.length === 1 ? "has" : "have"
-      } no room this month`
-    );
+      } no room this month`,
+    });
   }
 
   const hasRent = await prisma.bill.findFirst({
@@ -80,7 +83,7 @@ async function setupWarningsFor(
     select: { id: true },
   });
   if (!hasRent) {
-    warnings.push("No rent bill this month");
+    warnings.push({ kind: "no-rent", text: "No rent bill this month" });
   }
 
   return warnings;
@@ -145,7 +148,7 @@ export async function getHouseView(
   let unpaid: Array<{ personId: string; nickname: string; balanceSen: number }> = [];
   let billsCount: number | null = null;
   let billsTotalSen: number | null = null;
-  let setupWarnings: string[] = [];
+  let setupWarnings: Array<{ kind: "no-room" | "no-rent"; text: string }> = [];
 
   if (isManager) {
     const nick = new Map(report.people.map((p) => [p.personId, p.nickname]));

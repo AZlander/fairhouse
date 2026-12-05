@@ -11,10 +11,8 @@ import MonthSelect from "@/components/MonthSelect";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { rm } from "@/lib/money";
 
-function rm(sen: number): string {
-  return `RM${(sen / 100).toFixed(2)}`;
-}
 
 function parseRM(text: string): number | null {
   const t = text.trim();

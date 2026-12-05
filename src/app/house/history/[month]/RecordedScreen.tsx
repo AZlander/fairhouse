@@ -9,10 +9,8 @@ import type { RecordedMonthView } from "@/server/history";
 import { monthLabel } from "@/lib/months";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { rm } from "@/lib/money";
 
-function rm(sen: number): string {
-  return `RM${(sen / 100).toFixed(2)}`;
-}
 
 export default function RecordedScreen({
   view,

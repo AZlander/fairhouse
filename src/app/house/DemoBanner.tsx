@@ -3,7 +3,6 @@
 // Demo house banner: every demo screen shows it. Includes the view-as
 // switch (demo only; the server enforces is_demo and drops manager
 // rights while viewing as someone).
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 export default function DemoBanner({
@@ -19,7 +18,6 @@ export default function DemoBanner({
   managerPersonId: string | null;
   viewingAs: string | null;
 }) {
-  const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -37,7 +35,26 @@ export default function DemoBanner({
         setError(data.message ?? "Could not switch view");
         return;
       }
-      router.refresh();
+      // A refresh reruns the server components but keeps client state, so
+      // pages that fetched data once (Bills, Report, Swap) would still show
+      // the previous view. Reload to remount everything.
+      window.location.reload();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function leaveDemo() {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/demo/leave", { method: "POST" });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setError(data.message ?? "Could not leave the demo");
+        return;
+      }
+      window.location.href = "/";
     } finally {
       setBusy(false);
     }
@@ -53,7 +70,15 @@ export default function DemoBanner({
     <div className="bg-accent py-3">
       <div className="mx-auto w-full max-w-md px-6">
       <p className="text-sm font-medium text-accent-foreground">
-        Demo house: all people and amounts are invented.
+        Demo house: all people and amounts are invented.{" "}
+        <button
+          type="button"
+          className="underline disabled:opacity-50"
+          disabled={busy}
+          onClick={leaveDemo}
+        >
+          Leave demo
+        </button>
       </p>
       {isManager && !viewingSomeone && (
         <div className="mt-2">
