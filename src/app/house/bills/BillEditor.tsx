@@ -13,6 +13,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
+import MonthSelect from "@/components/MonthSelect";
 
 export type PersonOption = { id: string; nickname: string; active: boolean };
 
@@ -300,13 +301,11 @@ export default function BillEditor({
       >
         <Field>
           <FieldLabel htmlFor="bill-month">Month</FieldLabel>
-          <input
+          <MonthSelect
             id="bill-month"
-            type="month"
             value={state.month}
             disabled={monthClosed}
-            onChange={(e) => update({ month: e.target.value })}
-            className="h-12 rounded-md border border-hairline bg-card px-3 text-base"
+            onValueChange={(month) => update({ month })}
           />
         </Field>
 

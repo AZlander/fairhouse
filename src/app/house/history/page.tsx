@@ -5,6 +5,7 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import MonthSelect from "@/components/MonthSelect";
 
 type MonthItem = {
   month: string;
@@ -177,12 +178,10 @@ function HistoryBody() {
             actually paid. Amounts only, never estimates.
           </p>
           <form onSubmit={addRecordedMonth} className="mt-4 grid gap-2">
-            <input
-              type="month"
+            <MonthSelect
               aria-label="Month"
               value={addMonth}
-              onChange={(e) => setAddMonth(e.target.value)}
-              className="h-12 rounded-md border border-hairline bg-card px-3 text-base"
+              onValueChange={setAddMonth}
             />
             <input
               inputMode="decimal"

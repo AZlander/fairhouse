@@ -18,6 +18,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import MonthSelect from "@/components/MonthSelect";
 
 type Place = { id: string; label: string; has_ac: boolean };
 type Person = { id: string; nickname: string; active: boolean; claimed: boolean };
@@ -473,12 +474,10 @@ function AddOccupancy({
               <option key={p.id} value={p.id}>{p.label}</option>
             ))}
           </select>
-          <input
-            type="month"
+          <MonthSelect
             aria-label="From month"
             value={fromMonth}
-            onChange={(e) => setFromMonth(e.target.value)}
-            className="h-12 rounded-md border border-hairline bg-card px-3 text-base"
+            onValueChange={setFromMonth}
           />
           <Button type="submit">Place</Button>
         </div>
@@ -536,12 +535,10 @@ function AddAdjustment({
             placeholder="e.g. 20 or -10"
           />
           {invalid && <p className="text-sm text-error">Enter ringgit, like 20 or -10.50</p>}
-          <input
-            type="month"
+          <MonthSelect
             aria-label="From month"
             value={fromMonth}
-            onChange={(e) => setFromMonth(e.target.value)}
-            className="h-12 rounded-md border border-hairline bg-card px-3 text-base"
+            onValueChange={setFromMonth}
           />
           <Button type="submit">Save adjustment</Button>
         </div>
@@ -602,12 +599,10 @@ function AddFee({
             placeholder="e.g. 20"
           />
           {invalid && <p className="text-sm text-error">Enter a person, a label and ringgit</p>}
-          <input
-            type="month"
+          <MonthSelect
             aria-label="From month"
             value={fromMonth}
-            onChange={(e) => setFromMonth(e.target.value)}
-            className="h-12 rounded-md border border-hairline bg-card px-3 text-base"
+            onValueChange={setFromMonth}
           />
           <Button type="submit">Add fee</Button>
         </div>

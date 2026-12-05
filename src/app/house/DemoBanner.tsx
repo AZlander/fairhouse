@@ -50,7 +50,8 @@ export default function DemoBanner({
   const viewingSomeone = viewingAs !== null && currentPersonId !== managerPersonId;
 
   return (
-    <div className="bg-accent px-6 py-3">
+    <div className="bg-accent py-3">
+      <div className="mx-auto w-full max-w-md px-6">
       <p className="text-sm font-medium text-accent-foreground">
         Demo house: all people and amounts are invented.
       </p>
@@ -88,6 +89,7 @@ export default function DemoBanner({
         </button>
       )}
       {error && <p className="mt-1 text-sm text-error">{error}</p>}
+      </div>
     </div>
   );
 }

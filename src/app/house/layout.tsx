@@ -5,6 +5,7 @@ import { readSession } from "@/server/sessions";
 import { isDemoHouse } from "@/server/demo";
 import { getPrisma } from "@/server/db";
 import DemoBanner from "./DemoBanner";
+import HouseHeader from "./HouseHeader";
 
 export const instant = false;
 
@@ -16,9 +17,21 @@ export default async function HouseLayout({ children }: { children: React.ReactN
     return <>{children}</>;
   }
 
+  const prisma0 = getPrisma();
+  const houseRow = await prisma0.house.findUnique({
+    where: { id: session.houseId },
+    select: { name: true },
+  });
+  const header = <HouseHeader houseName={houseRow?.name ?? "House"} />;
+
   const demo = await isDemoHouse(session.houseId);
   if (!demo) {
-    return <>{children}</>;
+    return (
+      <div>
+        {header}
+        {children}
+      </div>
+    );
   }
 
   const prisma = getPrisma();
@@ -44,6 +57,7 @@ export default async function HouseLayout({ children }: { children: React.ReactN
         managerPersonId={row?.is_manager ? row.person_id : null}
         viewingAs={row?.view_as ?? null}
       />
+      {header}
       {children}
     </div>
   );
