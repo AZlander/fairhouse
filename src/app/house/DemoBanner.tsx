@@ -44,6 +44,22 @@ export default function DemoBanner({
     }
   }
 
+  async function leaveDemo() {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/demo/leave", { method: "POST" });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setError(data.message ?? "Could not leave the demo");
+        return;
+      }
+      window.location.href = "/";
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const managerNickname =
     people.find((p) => p.id === managerPersonId)?.nickname ?? "";
   // The switch shows only while viewing as the manager; "Back to manager"
@@ -54,7 +70,15 @@ export default function DemoBanner({
     <div className="bg-accent py-3">
       <div className="mx-auto w-full max-w-md px-6">
       <p className="text-sm font-medium text-accent-foreground">
-        Demo house: all people and amounts are invented.
+        Demo house: all people and amounts are invented.{" "}
+        <button
+          type="button"
+          className="underline disabled:opacity-50"
+          disabled={busy}
+          onClick={leaveDemo}
+        >
+          Leave demo
+        </button>
       </p>
       {isManager && !viewingSomeone && (
         <div className="mt-2">

@@ -2,7 +2,7 @@
 // for non-demo houses, and demo housekeeping.
 import { beforeAll, afterAll, describe, expect, it } from "vitest";
 import { getPrisma } from "../../src/server/db";
-import { createDemoHouse, demoViewAs } from "../../src/server/demo";
+import { createDemoHouse, demoViewAs, demoLeave } from "../../src/server/demo";
 import { getMonthReport } from "../../src/server/report";
 import { getSwapRoundView } from "../../src/server/swap";
 
@@ -148,5 +148,35 @@ describe.skipIf(!dbAvailable)("demo house", () => {
       where: { id: session!.id },
     });
     expect(unchanged?.view_as).toBeNull();
+  });
+
+  it("leave deletes a demo session row and keeps the demo house", async () => {
+    const prisma = getTestPrisma();
+    const session = await prisma.session.create({
+      data: {
+        house_id: demo.houseId,
+        token_hash: "lv-" + Math.random().toString(36).slice(2),
+        is_manager: true,
+        expires_at: new Date(Date.now() + 3600_000),
+      },
+    });
+    await demoLeave(session.id);
+    const gone = await prisma.session.findUnique({ where: { id: session.id } });
+    expect(gone).toBeNull();
+    // The house itself survives; it expires on its own.
+    const house = await prisma.house.findUnique({ where: { id: demo.houseId } });
+    expect(house?.is_demo).toBe(true);
+  });
+
+  it("leave is refused for a real house session", async () => {
+    await expect(demoLeave(realSessionId)).rejects.toMatchObject({
+      status: 403,
+      code: "FORBIDDEN",
+    });
+    const prisma = getTestPrisma();
+    const kept = await prisma.session.findUnique({
+      where: { id: realSessionId },
+    });
+    expect(kept).not.toBeNull();
   });
 });
