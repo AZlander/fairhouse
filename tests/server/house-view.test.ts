@@ -132,6 +132,31 @@ describe.skipIf(!dbAvailable)("house dashboard view", () => {
     expect(view.myHistory[1].dueSen).toBe(1000);
   });
 
+  it("my history's due includes active fees, matching the report (5.5)", async () => {
+    const prisma = getTestPrisma();
+    await prisma.fee.create({
+      data: {
+        house_id: houseId,
+        person_id: chong,
+        label: "New-tenant fee",
+        amount_sen: 500,
+        from_month: month,
+      },
+    });
+    const view = await getHouseView(houseId, month, chong, false);
+    // The dashboard hero and the last-3-months row agree: shares + fee.
+    expect(view.mine?.dueSen).toBe(2500);
+    expect(view.myHistory[0].dueSen).toBe(2500);
+    // The fee stops counting in a later month.
+    await prisma.fee.updateMany({
+      where: { house_id: houseId, person_id: chong },
+      data: { to_month: month },
+    });
+    const later = await getHouseView(houseId, "2027-01", chong, false);
+    expect(later.myHistory.find((h) => h.month === "2027-01")?.dueSen ?? 0).toBe(0);
+    await prisma.fee.deleteMany({ where: { house_id: houseId, person_id: chong } });
+  });
+
   it("the manager sees collected, paid count, unpaid people and bills", async () => {
     const view = await getHouseView(houseId, month, null, true);
     expect(view.collectedSen).toBe(2000);

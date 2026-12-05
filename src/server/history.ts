@@ -250,6 +250,8 @@ export async function updateRecordedMonth(
 
 // My history: one person's due and paid per month. Recorded months show
 // paid only. Individual amounts only for months they have an occupancy.
+// Due follows 5.5: shares plus this person's active fees, the same
+// figure the report and the /house dashboard show.
 export async function getMyHistory(houseId: string, personId: string) {
   const prisma = getPrisma();
 
@@ -271,6 +273,12 @@ export async function getMyHistory(houseId: string, personId: string) {
   const payments = await prisma.payment.findMany({
     where: { house_id: houseId, person_id: personId },
   });
+  const fees = await prisma.fee.findMany({
+    where: { house_id: houseId, person_id: personId },
+  });
+  // Fee active in a month: from_month <= month and, if set, to_month >= month.
+  const feeActive = (from: string, to: string | null, month: string) =>
+    from <= month && (to === null || to >= month);
 
   const months = new Set<string>([
     ...houseMonths.map((h) => h.month),
@@ -300,9 +308,12 @@ export async function getMyHistory(houseId: string, personId: string) {
       continue;
     }
 
-    const dueSen = bills
+    const shareSen = bills
       .filter((b) => b.month === month)
       .reduce((s, b) => s + (b.shares[0]?.amount_sen ?? 0), 0);
+    const feeSen = fees
+      .filter((f) => feeActive(f.from_month, f.to_month, month))
+      .reduce((s, f) => s + f.amount_sen, 0);
     const paidSen = payments
       .filter((p) => p.month === month)
       .reduce((s, p) => s + p.amount_sen, 0);
@@ -310,7 +321,7 @@ export async function getMyHistory(houseId: string, personId: string) {
     out.push({
       month,
       label: hm?.status === "closed" ? "Closed" : "Open, may change",
-      dueSen,
+      dueSen: shareSen + feeSen,
       paidSen,
     });
   }
