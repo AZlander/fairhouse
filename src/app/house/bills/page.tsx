@@ -1,11 +1,13 @@
 "use client";
 
-// Bills list for the month (section 7). Manager adds, edits, deletes.
+// Bills list for the month (section 7). Manager adds; editing and
+// deleting happen on the bill's own page. The whole row is a tap
+// target, and the bill's type shows only when the label does not
+// already say it.
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
-import { Button } from "@/components/ui/button";
 
 type BillRow = {
   id: string;
@@ -27,6 +29,16 @@ const BILL_TYPES: Array<{ value: string; label: string }> = [
   { value: "other", label: "Other" },
 ];
 
+function typeLabelOf(type: string): string {
+  return BILL_TYPES.find((t) => t.value === type)?.label ?? type;
+}
+
+// Show the type only when the label does not already say it, e.g.
+// "December electricity" needs no extra "Electricity".
+function showsType(label: string, type: string): boolean {
+  return !label.toLowerCase().includes(typeLabelOf(type).toLowerCase());
+}
+
 function rm(sen: number): string {
   return `RM${(sen / 100).toFixed(2)}`;
 }
@@ -36,7 +48,6 @@ function BillsList() {
   const searchParams = useSearchParams();
   const month = searchParams.get("month") ?? "";
   const [bills, setBills] = useState<BillRow[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [isManager, setIsManager] = useState(false);
 
   const load = useCallback(async () => {
@@ -57,17 +68,6 @@ function BillsList() {
     load();
   }, [load]);
 
-  async function remove(bill: BillRow) {
-    if (!confirm(`Delete "${bill.label}"? Its shares go with it.`)) return;
-    const res = await fetch(`/api/bills/${bill.id}`, { method: "DELETE" });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      setError(data.message ?? "Could not delete that bill");
-      return;
-    }
-    load();
-  }
-
   if (!month) {
     return (
       <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-6 pt-16">
@@ -85,12 +85,6 @@ function BillsList() {
         <span className="text-secondary-text">{month}</span>
       </div>
 
-      {error && (
-        <p role="alert" className="mt-4 rounded-md border border-error/30 bg-error/5 p-3 text-sm text-error">
-          {error}
-        </p>
-      )}
-
       <div className="rule-dotted mt-8 pt-6">
         {bills === null ? (
           <p className="text-secondary-text">Loading...</p>
@@ -105,28 +99,28 @@ function BillsList() {
           </div>
         ) : (
           <ul className="space-y-3">
-            {bills.map((b) => {
-              const typeLabel = BILL_TYPES.find((t) => t.value === b.type)?.label ?? b.type;
-              return (
-                <li key={b.id} className="min-h-12">
-                  <div className="flex items-center justify-between gap-2">
-                    <Link href={`/house/bills/${b.id}`} className="flex-1">
-                      <span className="font-medium">{b.label}</span>
-                      <span className="ml-2 text-sm text-secondary-text">{typeLabel}</span>
-                      <span className="tnum ml-2">{rm(b.amountSen)}</span>
+            {bills.map((b) => (
+              <li key={b.id} className="min-h-12">
+                <Link
+                  href={`/house/bills/${b.id}`}
+                  className="flex min-h-12 items-center justify-between gap-2 active:bg-muted"
+                >
+                  <span className="min-w-0">
+                    <span className="font-medium">{b.label || typeLabelOf(b.type)}</span>
+                    {showsType(b.label, b.type) && (
                       <span className="ml-2 text-sm text-secondary-text">
-                        {b.members.length} sharing
+                        {typeLabelOf(b.type)}
                       </span>
-                    </Link>
-                    {isManager && (
-                      <Button variant="ghost" size="sm" onClick={() => remove(b)}>
-                        Delete
-                      </Button>
                     )}
-                  </div>
-                </li>
-              );
-            })}
+                    <span className="tnum ml-2">{rm(b.amountSen)}</span>
+                    <span className="ml-2 text-sm text-secondary-text">
+                      {b.members.length} sharing
+                    </span>
+                  </span>
+                  <span aria-hidden className="text-secondary-text">›</span>
+                </Link>
+              </li>
+            ))}
           </ul>
         )}
       </div>

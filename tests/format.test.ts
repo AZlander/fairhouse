@@ -113,6 +113,22 @@ describe("gap base split shows the subtraction", () => {
     );
   });
 
+  it("one AC person reads 'the 1 AC person pays extra', not 'people'", () => {
+    const line = formatLine({
+      kind: "base_split",
+      billSen: RM(150),
+      people: 3,
+      baseSen: RM(46.66),
+      noun: "bill",
+      deductionSen: RM(10),
+      deductionPeople: 1,
+      deductionEachSen: RM(10),
+    });
+    expect(line).toBe(
+      "RM150.00 bill, minus RM10.00 that the 1 AC person pays extra (RM10.00 each) = RM140.00, split by 3 = RM46.66 each"
+    );
+  });
+
   it("AC people get '+RM10.00 because your room has AC'", () => {
     expect(formatLine({ kind: "ac_gap", gapSen: RM(10) })).toBe(
       "+RM10.00 because your room has AC"

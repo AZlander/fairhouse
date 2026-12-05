@@ -49,7 +49,11 @@ export function formatLine(line: Line, labels?: PlaceLabels): string {
         line.deductionEachSen !== undefined &&
         line.deductionPeople !== undefined
       ) {
-        return `${rm(line.billSen)} bill, minus ${rm(line.deductionSen)} that the ${line.deductionPeople} AC people pay extra (${rm(line.deductionEachSen)} each) = ${rm(line.billSen - line.deductionSen)}, split by ${line.people} = ${rm(line.baseSen)} each`;
+        const who =
+          line.deductionPeople === 1
+            ? "that the 1 AC person pays extra"
+            : `that the ${line.deductionPeople} AC people pay extra`;
+        return `${rm(line.billSen)} bill, minus ${rm(line.deductionSen)} ${who} (${rm(line.deductionEachSen)} each) = ${rm(line.billSen - line.deductionSen)}, split by ${line.people} = ${rm(line.baseSen)} each`;
       }
       if (line.noun === "rent" && line.deductionSen !== undefined && line.deductionSen !== 0) {
         const sign = line.deductionSen < 0 ? "plus" : "minus";

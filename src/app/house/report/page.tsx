@@ -1,11 +1,17 @@
 "use client";
 
 // Report screen (section 7): everyone's totals, breakdown, house totals.
-// The manager sees an unpaid list. Individual amounts appear only when
-// the server says they are visible (5.8).
+// The manager records payments inside each person's section, so each
+// person appears once: status label next to the name, a "Record payment"
+// button with an editable amount, and that person's payments with undo.
+// Individual amounts appear only when the server says they are visible
+// (5.8).
 import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 
 type ShareDetail = {
   billLabel: string;
@@ -25,6 +31,13 @@ type PersonView = {
   visible: boolean;
 };
 
+type PaymentView = {
+  id: string;
+  personId: string;
+  nickname: string;
+  amountSen: number;
+};
+
 type ReportView = {
   month: string;
   status: "open" | "closed";
@@ -40,11 +53,17 @@ type ReportView = {
   };
   manager: boolean;
   unpaid: string[];
-  payments?: Array<{ id: string; personId: string; nickname: string; amountSen: number }>;
+  payments?: PaymentView[];
 };
 
 function rm(sen: number): string {
   return `RM${(sen / 100).toFixed(2)}`;
+}
+
+function parseRM(text: string): number | null {
+  const t = text.trim();
+  if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
+  return Math.round(parseFloat(t) * 100);
 }
 
 function ReportBody() {
@@ -53,6 +72,12 @@ function ReportBody() {
   const month = searchParams.get("month") ?? "";
   const [view, setView] = useState<ReportView | null>(null);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  // Person whose "Record payment" form is open.
+  const [payOpen, setPayOpen] = useState<string | null>(null);
+  // Payment id whose Undo is in its confirm step.
+  const [undoOpen, setUndoOpen] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!month) return;
@@ -67,6 +92,12 @@ function ReportBody() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    if (!savedMsg) return;
+    const t = setTimeout(() => setSavedMsg(null), 1500);
+    return () => clearTimeout(t);
+  }, [savedMsg]);
 
   if (!month) {
     return (
@@ -89,37 +120,48 @@ function ReportBody() {
 
   const charged = view.house.sharesTotalSen + view.house.feesTotalSen;
   const difference = charged - view.house.billsTotalSen - view.house.surplusSen;
+  const paymentsByPerson = new Map<string, PaymentView[]>();
+  for (const pay of view.payments ?? []) {
+    const list = paymentsByPerson.get(pay.personId) ?? [];
+    list.push(pay);
+    paymentsByPerson.set(pay.personId, list);
+  }
 
-  async function markPaid(personId: string, amountSen: number) {
+  async function recordPayment(person: PersonView, amountSen: number) {
     const res = await fetch("/api/payments", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ month, personId, amountSen }),
+      body: JSON.stringify({ month, personId: person.personId, amountSen }),
     });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
-      alert(data.message ?? "Could not mark as paid");
+      setError(data.message ?? "Could not record that payment");
       return;
     }
-    load();
+    setPayOpen(null);
+    setError(null);
+    setSavedMsg("Saved");
+    await load();
   }
 
   async function undoPayment(paymentId: string) {
-    if (!confirm("Undo this payment record?")) return;
     const res = await fetch(`/api/payments/${paymentId}`, { method: "DELETE" });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
-      alert(data.message ?? "Could not undo the payment");
+      setError(data.message ?? "Could not undo the payment");
       return;
     }
-    load();
+    setUndoOpen(null);
+    setError(null);
+    setSavedMsg("Saved");
+    await load();
   }
 
   async function closeMonth() {
     const res = await fetch(`/api/months/${month}/close`, { method: "POST" });
     const data = await res.json();
     if (!res.ok) {
-      alert(data.message ?? "Could not close the month");
+      setError(data.message ?? "Could not close the month");
       return;
     }
     const unpaidList: string[] = data.unpaid ?? [];
@@ -133,6 +175,7 @@ function ReportBody() {
         return;
       }
     }
+    setError(null);
     load();
   }
 
@@ -141,9 +184,10 @@ function ReportBody() {
     const res = await fetch(`/api/months/${month}/reopen`, { method: "POST" });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
-      alert(data.message ?? "Could not reopen the month");
+      setError(data.message ?? "Could not reopen the month");
       return;
     }
+    setError(null);
     load();
   }
 
@@ -167,136 +211,50 @@ function ReportBody() {
         <p className="mt-2 text-sm text-secondary-text">Open, may change</p>
       )}
 
-      {view.manager && view.unpaid.length > 0 && (
+      {savedMsg && (
+        <p role="status" className="mt-4 rounded-md border border-ledger/30 bg-ledger/5 p-3 text-sm font-medium text-ledger">
+          {savedMsg}
+        </p>
+      )}
+
+      {error && (
+        <p role="alert" className="mt-4 rounded-md border border-error/30 bg-error/5 p-3 text-sm text-error">
+          {error}
+        </p>
+      )}
+
+      {view.manager && view.unpaid.length > 0 && view.status === "open" && (
         <div className="mt-4 rounded-md border border-amber/40 bg-amber/10 p-3">
           <p className="text-sm font-medium text-amber">Not paid yet</p>
           <p className="mt-1 text-sm text-amber">{view.unpaid.join(", ")}</p>
         </div>
       )}
 
-      {/* Manager: mark payments (person-to-manager, outside the app) */}
-      {view.manager && view.status === "open" && (
-        <section className="mt-4">
-          <h2 className="text-lg font-semibold">Payments</h2>
-          <p className="mt-1 text-sm text-secondary-text">
-            People pay you outside the app. Mark what you received.
-          </p>
-          <ul className="mt-3 space-y-2">
-            {view.people
-              .filter((p) => p.visible)
-              .map((p) => (
-                <li key={p.personId} className="flex min-h-12 items-center justify-between gap-2">
-                  <span>
-                    {p.nickname}
-                    {p.balanceSen > 0 ? (
-                      <span className="tnum ml-2 text-sm text-amber">
-                        owes {rm(p.balanceSen)}
-                      </span>
-                    ) : (
-                      <span className="ml-2 text-sm text-ledger">paid</span>
-                    )}
-                  </span>
-                  {p.balanceSen > 0 && (
-                    <button
-                      type="button"
-                      className="min-h-12 rounded-md border border-hairline px-4 text-sm font-medium active:bg-muted"
-                      onClick={() => markPaid(p.personId, p.balanceSen)}
-                    >
-                      Mark {rm(p.balanceSen)} paid
-                    </button>
-                  )}
-                </li>
-              ))}
-          </ul>
-          {view.payments && view.payments.length > 0 && (
-            <ul className="mt-4 space-y-2">
-              {view.payments.map((pay) => (
-                <li key={pay.id} className="flex min-h-12 items-center justify-between gap-2">
-                  <span className="text-sm text-secondary-text">
-                    {pay.nickname} paid <span className="tnum">{rm(pay.amountSen)}</span>
-                  </span>
-                  <button
-                    type="button"
-                    className="min-h-12 rounded-md border border-hairline px-4 text-sm font-medium active:bg-muted"
-                    onClick={() => undoPayment(pay.id)}
-                  >
-                    Undo
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
-
-      {/* People */}
+      {/* People: each person appears once, with their payments */}
       <section className="rule-dotted mt-8 pt-6">
         <ul className="space-y-6">
           {view.people.map((p) => (
-            <li key={p.personId}>
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="text-lg font-semibold">{p.nickname}</span>
-                {p.visible ? (
-                  <span className={`tnum text-lg font-semibold ${p.balanceSen > 0 ? "text-amber" : "text-ledger"}`}>
-                    {p.balanceSen > 0 ? rm(p.balanceSen) : "paid"}
-                  </span>
-                ) : (
-                  <span className="text-sm text-secondary-text">hidden</span>
-                )}
-              </div>
-
-              {p.visible && (
-                <>
-                  <dl className="mt-2 grid gap-1 text-sm">
-                    <div className="flex justify-between">
-                      <dt className="text-secondary-text">Shares</dt>
-                      <dd className="tnum">{rm(p.dueSen - p.feeLines.reduce((s, f) => s + f.amountSen, 0))}</dd>
-                    </div>
-                    {p.feeLines.map((f, i) => (
-                      <div key={i} className="flex justify-between">
-                        <dt className="text-secondary-text">{f.label}</dt>
-                        <dd className="tnum">{rm(f.amountSen)}</dd>
-                      </div>
-                    ))}
-                    <div className="flex justify-between">
-                      <dt className="text-secondary-text">Paid</dt>
-                      <dd className="tnum">{rm(p.paidSen)}</dd>
-                    </div>
-                  </dl>
-
-                  {p.shares.length > 0 && (
-                    <button
-                      type="button"
-                      className="mt-2 min-h-12 w-full text-left text-sm font-medium text-ledger underline"
-                      onClick={() =>
-                        setExpanded((e) => ({ ...e, [p.personId]: !e[p.personId] }))
-                      }
-                      aria-expanded={expanded[p.personId] ?? false}
-                    >
-                      {expanded[p.personId] ? "Hide" : "Why do I pay this?"}
-                    </button>
-                  )}
-
-                  {expanded[p.personId] && (
-                    <ul className="mt-1 space-y-3">
-                      {p.shares.map((s, i) => (
-                        <li key={i} className="text-sm">
-                          <div className="flex justify-between">
-                            <span>{s.billLabel}</span>
-                            <span className="tnum">{rm(s.amountSen)}</span>
-                          </div>
-                          <ul className="mt-0.5 space-y-0.5">
-                            {s.why.map((line, j) => (
-                              <li key={j} className="text-secondary-text">{line}</li>
-                            ))}
-                          </ul>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </>
-              )}
-            </li>
+            <PersonSection
+              key={p.personId}
+              person={p}
+              payments={paymentsByPerson.get(p.personId) ?? []}
+              manager={view.manager}
+              open={view.status === "open"}
+              expanded={expanded[p.personId] ?? false}
+              onToggleExpanded={() =>
+                setExpanded((e) => ({ ...e, [p.personId]: !e[p.personId] }))
+              }
+              payOpen={payOpen === p.personId}
+              onOpenPay={() => {
+                setPayOpen(p.personId);
+                setUndoOpen(null);
+              }}
+              onRecord={(amountSen) => recordPayment(p, amountSen)}
+              onClosePay={() => setPayOpen(null)}
+              undoOpen={undoOpen}
+              onAskUndo={setUndoOpen}
+              onUndo={undoPayment}
+            />
           ))}
         </ul>
       </section>
@@ -364,6 +322,194 @@ function ReportBody() {
         </Link>
       </div>
     </main>
+  );
+}
+
+// One person: status label, breakdown, "Why?" lines, and the manager's
+// payment controls (record form and undo) inside the same section.
+function PersonSection({
+  person: p,
+  payments,
+  manager,
+  open,
+  expanded,
+  onToggleExpanded,
+  payOpen,
+  onOpenPay,
+  onRecord,
+  onClosePay,
+  undoOpen,
+  onAskUndo,
+  onUndo,
+}: {
+  person: PersonView;
+  payments: PaymentView[];
+  manager: boolean;
+  open: boolean;
+  expanded: boolean;
+  onToggleExpanded: () => void;
+  payOpen: boolean;
+  onOpenPay: () => void;
+  onRecord: (amountSen: number) => void;
+  onClosePay: () => void;
+  undoOpen: string | null;
+  onAskUndo: (paymentId: string | null) => void;
+  onUndo: (paymentId: string) => void;
+}) {
+  const [amountText, setAmountText] = useState(() =>
+    (p.balanceSen / 100).toFixed(2)
+  );
+
+  useEffect(() => {
+    if (payOpen) setAmountText((p.balanceSen / 100).toFixed(2));
+  }, [payOpen, p.balanceSen]);
+
+  function submit() {
+    const sen = parseRM(amountText);
+    if (sen === null || sen <= 0) return; // the Record button stays disabled
+    onRecord(sen);
+  }
+
+  const canRecord = manager && open && p.visible && p.balanceSen > 0;
+
+  return (
+    <li>
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-lg font-semibold">{p.nickname}</span>
+        {p.visible ? (
+          p.balanceSen > 0 ? (
+            <span className="tnum text-sm font-medium text-amber">
+              Unpaid: {rm(p.balanceSen)}
+            </span>
+          ) : (
+            <span className="text-sm font-medium text-ledger">✓ Paid</span>
+          )
+        ) : (
+          <span className="text-sm text-secondary-text">hidden</span>
+        )}
+      </div>
+
+      {p.visible && (
+        <>
+          <dl className="mt-2 grid gap-1 text-sm">
+            <div className="flex justify-between">
+              <dt className="text-secondary-text">Shares</dt>
+              <dd className="tnum">{rm(p.dueSen - p.feeLines.reduce((s, f) => s + f.amountSen, 0))}</dd>
+            </div>
+            {p.feeLines.map((f, i) => (
+              <div key={i} className="flex justify-between">
+                <dt className="text-secondary-text">{f.label}</dt>
+                <dd className="tnum">{rm(f.amountSen)}</dd>
+              </div>
+            ))}
+            <div className="flex justify-between">
+              <dt className="text-secondary-text">Paid</dt>
+              <dd className="tnum">{rm(p.paidSen)}</dd>
+            </div>
+          </dl>
+
+          {p.shares.length > 0 && (
+            <button
+              type="button"
+              className="mt-2 min-h-12 w-full text-left text-sm font-medium text-ledger underline"
+              onClick={onToggleExpanded}
+              aria-expanded={expanded}
+            >
+              {expanded ? "Hide" : "Why do I pay this?"}
+            </button>
+          )}
+
+          {expanded && (
+            <ul className="mt-1 space-y-3">
+              {p.shares.map((s, i) => (
+                <li key={i} className="text-sm">
+                  <div className="flex justify-between">
+                    <span>{s.billLabel}</span>
+                    <span className="tnum">{rm(s.amountSen)}</span>
+                  </div>
+                  <ul className="mt-0.5 space-y-0.5">
+                    {s.why.map((line, j) => (
+                      <li key={j} className="text-secondary-text">{line}</li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {/* Payments: person-to-manager, recorded here (section 5.5) */}
+          {canRecord && !payOpen && (
+            <button
+              type="button"
+              className="mt-3 min-h-12 w-full rounded-md border border-hairline px-4 text-sm font-medium active:bg-muted"
+              onClick={onOpenPay}
+            >
+              Record payment
+            </button>
+          )}
+          {canRecord && payOpen && (
+            <div className="mt-3 rounded-md border border-hairline p-3">
+              <Field>
+                <FieldLabel htmlFor={`pay-${p.personId}`}>
+                  Amount received from {p.nickname} (RM)
+                </FieldLabel>
+                <Input
+                  id={`pay-${p.personId}`}
+                  inputMode="decimal"
+                  value={amountText}
+                  onChange={(e) => setAmountText(e.target.value)}
+                  placeholder="e.g. 63.01"
+                />
+              </Field>
+              <div className="mt-3 flex gap-2">
+                <Button variant="outline" className="h-10 px-4" onClick={onClosePay}>
+                  Cancel
+                </Button>
+                <Button
+                  className="h-10 px-4"
+                  onClick={submit}
+                  disabled={
+                    parseRM(amountText) === null || parseRM(amountText) === 0
+                  }
+                >
+                  Record
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {manager && open && p.visible && payments.length > 0 && (
+            <ul className="mt-2 space-y-2">
+              {payments.map((pay) => (
+                <li key={pay.id} className="flex min-h-12 items-center justify-between gap-2">
+                  <span className="text-sm text-secondary-text">
+                    Paid <span className="tnum">{rm(pay.amountSen)}</span>
+                  </span>
+                  {undoOpen === pay.id ? (
+                    <span className="flex items-center gap-2">
+                      <Button variant="link" className="text-sm" onClick={() => onAskUndo(null)}>
+                        No
+                      </Button>
+                      <Button variant="link" className="text-sm text-error" onClick={() => onUndo(pay.id)}>
+                        Undo?
+                      </Button>
+                    </span>
+                  ) : (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => onAskUndo(pay.id)}
+                    >
+                      Undo
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </li>
   );
 }
 
