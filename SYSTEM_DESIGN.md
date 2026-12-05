@@ -137,7 +137,7 @@ Per person: `due = shares + active fees`, `paid`, `balance = due - paid`. Fees a
 
 For the house, show **bills total, shares total, fees total, rounding surplus, and collected so far**. The difference between what is charged and the bills is always visible.
 
-"Why do I pay this?" prints the stored `lines`, for example: `Shared 40% of RM150.00 between 5 people: RM12.00`, `AC 30% between 2 people: RM22.50`.
+"Why do I pay this?" prints the stored `lines`, for example: `Shared 40%: RM60.00 between 5 people: RM12.00`, `AC 30%: RM45.00 between 2 people: RM22.50`. Lines whose arithmetic involves a subtraction show it: `RM150.00 bill, minus RM20.00 that the 2 AC people pay extra (RM10.00 each) = RM130.00, split by 3 = RM43.33 each`, `RM1,000.00 rent, minus RM30.00 of room differences = RM970.00, split by 5 = RM194.00 each`, then the person's own `Master: +RM20.00` or `+RM10.00 because your room has AC`. Leftover sen show only to the person who received one, as `+RM0.01 so everyone's shares add up to exactly the bill`. The formatter must read lines stored by older versions without crashing.
 
 ### 5.6 Swap check
 
