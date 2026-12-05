@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import MonthSelect from "@/components/MonthSelect";
+import { rm } from "@/lib/money";
 
 export type PersonOption = { id: string; nickname: string; active: boolean };
 
@@ -60,9 +61,6 @@ function monthName(month: string): string {
   return MONTH_NAMES[mm - 1] ?? "This month";
 }
 
-function rm(sen: number): string {
-  return `RM${(sen / 100).toFixed(2)}`;
-}
 
 function parseRM(text: string): number | null {
   const t = text.trim();

@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { monthLabel } from "@/lib/months";
+import { rm } from "@/lib/money";
 
 type ShareDetail = {
   billLabel: string;
@@ -57,9 +58,6 @@ type ReportView = {
   payments?: PaymentView[];
 };
 
-function rm(sen: number): string {
-  return `RM${(sen / 100).toFixed(2)}`;
-}
 
 function parseRM(text: string): number | null {
   const t = text.trim();

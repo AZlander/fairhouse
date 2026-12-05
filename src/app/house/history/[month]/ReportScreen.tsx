@@ -4,10 +4,8 @@
 // report screen, minus manager actions (this is a historical view).
 import type { MonthReportView } from "@/server/report";
 import { monthLabel } from "@/lib/months";
+import { rm } from "@/lib/money";
 
-function rm(sen: number): string {
-  return `RM${(sen / 100).toFixed(2)}`;
-}
 
 export default function ReportScreen({ view }: { view: MonthReportView }) {
   const charged = view.house.sharesTotalSen + view.house.feesTotalSen;

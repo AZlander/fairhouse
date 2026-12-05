@@ -33,6 +33,7 @@ import type {
   Place as EnginePlace,
 } from "@/engine/types";
 import { monthLabel } from "@/lib/months";
+import { rm } from "@/lib/money";
 
 type Place = { id: string; label: string; has_ac: boolean };
 type Person = { id: string; nickname: string; active: boolean; claimed: boolean };
@@ -55,10 +56,6 @@ const monthNow = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 };
 
-function rm(sen: number): string {
-  const sign = sen < 0 ? "-" : "";
-  return `${sign}RM${(Math.abs(sen) / 100).toFixed(2)}`;
-}
 
 // RM input -> sen; null when empty or invalid.
 function parseRM(text: string): number | null {

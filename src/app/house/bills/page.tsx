@@ -9,6 +9,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { monthLabel } from "@/lib/months";
+import { rm } from "@/lib/money";
 
 type BillRow = {
   id: string;
@@ -40,9 +41,6 @@ function showsType(label: string, type: string): boolean {
   return !label.toLowerCase().includes(typeLabelOf(type).toLowerCase());
 }
 
-function rm(sen: number): string {
-  return `RM${(sen / 100).toFixed(2)}`;
-}
 
 function BillsList() {
   const router = useRouter();
