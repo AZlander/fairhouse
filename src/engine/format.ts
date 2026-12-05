@@ -7,7 +7,11 @@ import type { Line } from "./types";
 export type PlaceLabels = Record<string, string>;
 
 function rm(sen: number): string {
-  return `RM${(sen / 100).toFixed(2)}`;
+  // "RM1,000.00": comma thousands, always 2 decimals.
+  return `RM${(sen / 100).toLocaleString("en-MY", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
 }
 
 // Basis points as an exact percentage with up to 2 decimals and no
@@ -33,21 +37,44 @@ export function formatLine(line: Line, labels?: PlaceLabels): string {
       return `AC ${bpPct(line.bp)}: ${rm(line.poolSen)} between ${line.people} people: ${rm(line.shareSen)}`;
     case "nonac_pool":
       return `Non-AC ${bpPct(line.bp)}: ${rm(line.poolSen)} between ${line.people} people: ${rm(line.shareSen)}`;
-    case "base_split":
+    case "base_split": {
+      // Newer lines carry the subtraction the base came from, so the
+      // sentence can show it. Older stored lines have only
+      // billSen/people/baseSen and keep the old wording. baseSen is the
+      // floored base, so "split by n" may be a sen short; the leftover-sen
+      // note covers that.
+      if (
+        line.deductionSen !== undefined &&
+        line.deductionSen > 0 &&
+        line.deductionEachSen !== undefined &&
+        line.deductionPeople !== undefined
+      ) {
+        return `${rm(line.billSen)} bill, minus ${rm(line.deductionSen)} that the ${line.deductionPeople} AC people pay extra (${rm(line.deductionEachSen)} each) = ${rm(line.billSen - line.deductionSen)}, split by ${line.people} = ${rm(line.baseSen)} each`;
+      }
+      if (line.noun === "rent" && line.deductionSen !== undefined && line.deductionSen !== 0) {
+        const sign = line.deductionSen < 0 ? "plus" : "minus";
+        return `${rm(line.billSen)} rent, ${sign} ${rm(Math.abs(line.deductionSen))} of room differences = ${rm(line.billSen - line.deductionSen)}, split by ${line.people} = ${rm(line.baseSen)} each`;
+      }
       return `Base ${rm(line.billSen)} split by ${line.people} people: ${rm(line.baseSen)}`;
+    }
     case "rent_adjustment": {
       const name = labels?.[line.placeId] ?? line.placeId;
-      return `${name} adjustment: ${line.adjustmentSen >= 0 ? "+" : "-"}${rm(Math.abs(line.adjustmentSen))}`;
+      return `${name}: ${line.adjustmentSen >= 0 ? "+" : "-"}${rm(Math.abs(line.adjustmentSen))}`;
     }
     case "ac_gap":
-      return `AC adds ${rm(line.gapSen)}`;
+      return `+${rm(line.gapSen)} because your room has AC`;
     case "percent_share":
       return `${bpPct(line.bp)} of ${rm(line.billSen)}: ${rm(line.shareSen)}`;
     case "custom_amount":
       return `Custom amount: ${rm(line.amountSen)}`;
     case "rounding_note":
-      return line.note === "rounded_up_5"
-        ? "Rounded up to the next 5 sen"
+      if (line.note === "rounded_up_5") {
+        return "Rounded up to the next 5 sen";
+      }
+      // Newer lines say what the extra sen is for, only to the person who
+      // received one. Older stored lines keep the old sentence.
+      return line.extraSen !== undefined
+        ? `+RM${(line.extraSen / 100).toFixed(2)} so everyone's shares add up to exactly the bill`
         : "Leftover sen go to the largest remainders";
   }
 }

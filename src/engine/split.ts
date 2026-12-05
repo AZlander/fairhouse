@@ -1,6 +1,6 @@
 // Split methods from SYSTEM_DESIGN.md 5.1-5.3, returning structured
 // "Why do I pay this?" lines (5.5). Pure functions, exact arithmetic.
-import { frac, add, mul, sub } from "./fraction";
+import { frac, add, mul, sub, floor } from "./fraction";
 import type { Frac } from "./fraction";
 import { roundExact, roundUp5 } from "./rounding";
 import type {
@@ -86,6 +86,8 @@ export function splitBill(input: SplitInput): SplitResult {
             billSen: bill.amountSen,
             people: members.length,
             baseSen,
+            noun: "rent",
+            deductionSen: Number(adjSum),
           },
         ];
         const adj = adjustments[m.placeId] ?? 0;
@@ -203,6 +205,10 @@ export function splitBill(input: SplitInput): SplitResult {
             billSen: bill.amountSen,
             people: members.length,
             baseSen,
+            noun: "bill",
+            deductionSen: Number(a * g),
+            deductionPeople: Number(a),
+            deductionEachSen: gapSen,
           },
         ];
         if (isAc && gapSen !== 0) {
@@ -288,17 +294,21 @@ export function splitBill(input: SplitInput): SplitResult {
   const amountOf = (personId: string) =>
     rounded.find((r) => r.personId === personId)?.amountSen ?? 0;
 
-  const shares: Share[] = exact.map((s) => ({
-    personId: s.personId,
-    amountSen: amountOf(s.personId),
-    lines: [
-      ...s.lines,
-      {
-        kind: "rounding_note",
-        note: rounding === "up5" ? "rounded_up_5" : "leftover_sen",
-      },
-    ],
-  }));
+  const shares: Share[] = exact.map((s) => {
+    const amountSen = amountOf(s.personId);
+    const lines = [...s.lines];
+    if (rounding === "up5") {
+      lines.push({ kind: "rounding_note", note: "rounded_up_5" });
+    } else {
+      // Leftover sen (exact mode): only the people who actually received
+      // an extra sen see a line. Floored share vs rounded amount says who.
+      const extraSen = amountSen - Number(floor(s.exact));
+      if (extraSen > 0) {
+        lines.push({ kind: "rounding_note", note: "leftover_sen", extraSen });
+      }
+    }
+    return { personId: s.personId, amountSen, lines };
+  });
 
   const result: SplitResult =
     rounding === "up5"
