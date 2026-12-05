@@ -214,6 +214,9 @@ export default async function HousePage({
           {(view.swap.open || view.swap.closed) && (
             <section className="rule-dotted mt-4 pt-6">
               <h2 className="text-lg font-semibold">Swap check</h2>
+              <p className="mt-1 text-sm text-secondary-text">
+                Checks if anyone would rather have another room at these prices.
+              </p>
               <p className="mt-2 text-sm">
                 {view.swap.open
                   ? `Round ${view.swap.open.number} open: ${view.swap.open.answered} of ${view.swap.open.eligible} answered`
