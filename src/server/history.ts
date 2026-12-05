@@ -250,6 +250,11 @@ export async function updateRecordedMonth(
 
 // My history: one person's due and paid per month. Recorded months show
 // paid only. Individual amounts only for months they have an occupancy.
+// Due follows 5.5: shares plus this person's active fees, the same
+// figure the report and the /house dashboard show. A CLOSED month takes
+// its due from the month's frozen report (house_month.report), like the
+// report does: deleting a fee later, or adding one with an old
+// from_month, must not rewrite a closed month's history.
 export async function getMyHistory(houseId: string, personId: string) {
   const prisma = getPrisma();
 
@@ -271,6 +276,12 @@ export async function getMyHistory(houseId: string, personId: string) {
   const payments = await prisma.payment.findMany({
     where: { house_id: houseId, person_id: personId },
   });
+  const fees = await prisma.fee.findMany({
+    where: { house_id: houseId, person_id: personId },
+  });
+  // Fee active in a month: from_month <= month and, if set, to_month >= month.
+  const feeActive = (from: string, to: string | null, month: string) =>
+    from <= month && (to === null || to >= month);
 
   const months = new Set<string>([
     ...houseMonths.map((h) => h.month),
@@ -300,9 +311,32 @@ export async function getMyHistory(houseId: string, personId: string) {
       continue;
     }
 
-    const dueSen = bills
+    if (hm?.status === "closed" && hm.report) {
+      // Closed month: due and paid from the frozen copy, never from the
+      // live fees or payment rows (which keep moving). A person missing
+      // from the copy (added after closing) has no due there; fall
+      // through to the live figures.
+      const frozen = hm.report as {
+        people?: Array<{ personId?: string; dueSen?: number; paidSen?: number }>;
+      };
+      const mine = frozen.people?.find((p) => p.personId === personId);
+      if (mine) {
+        out.push({
+          month,
+          label: "Closed",
+          dueSen: mine.dueSen ?? 0,
+          paidSen: mine.paidSen ?? 0,
+        });
+        continue;
+      }
+    }
+
+    const shareSen = bills
       .filter((b) => b.month === month)
       .reduce((s, b) => s + (b.shares[0]?.amount_sen ?? 0), 0);
+    const feeSen = fees
+      .filter((f) => feeActive(f.from_month, f.to_month, month))
+      .reduce((s, f) => s + f.amount_sen, 0);
     const paidSen = payments
       .filter((p) => p.month === month)
       .reduce((s, p) => s + p.amount_sen, 0);
@@ -310,7 +344,7 @@ export async function getMyHistory(houseId: string, personId: string) {
     out.push({
       month,
       label: hm?.status === "closed" ? "Closed" : "Open, may change",
-      dueSen,
+      dueSen: shareSen + feeSen,
       paidSen,
     });
   }

@@ -18,7 +18,7 @@ A parent `CLAUDE.md` in the home folder describes **Grove**, an unrelated Androi
 3. No bank accounts, DuitNow IDs, payment QR codes, identity card numbers, emails or phone numbers in the app.
 4. No real names or real house data in the code, seed data, or demo house. `CONTEXT.md` 2.1 and 6-8 hold real details: keep them out of a public repo.
 5. No secrets in the repo. No chat screenshots, transfer receipts or bank details anywhere.
-6. Keep git history intact: no squashing, force-pushing or backdating.
+6. Keep git history intact: no squashing, force-pushing or backdating. Never amend or rebase a commit that has been pushed; if a commit missed files, make a new commit.
 7. Credit third-party libraries and assets in the README.
 8. Do not edit `terms.pdf`, `Additional Information.md` or `Rough Idea (bill splitter).md`.
 9. Never expose the database to the internet (no public TCP domain), and never add maintenance or admin routes, or run shell commands from a route. If production needs fixing, stop and ask the builder first.

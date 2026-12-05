@@ -6,6 +6,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { RecordedMonthView } from "@/server/history";
+import { monthLabel } from "@/lib/months";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -47,7 +48,7 @@ export default function RecordedScreen({
   return (
     <main className="mx-auto w-full max-w-md px-6 pb-16 pt-16">
       <div className="flex items-baseline justify-between">
-        <h1 className="text-3xl font-semibold tracking-tight">{view.month}</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">{monthLabel(view.month)}</h1>
         <span className="text-sm text-secondary-text">
           {view.complete ? "Recorded before FairHouse" : "Incomplete record"}
         </span>

@@ -235,6 +235,29 @@ export async function createDemoHouse(): Promise<{
     config: {},
   });
 
+  // One person has paid the open month, so the dashboard's collection
+  // progress and unpaid list have something real to show.
+  const { getMonthReport: getOpenReport } = await import("./report");
+  const openReport = await getOpenReport(houseId, openMonth, null, true);
+  const benDue = openReport.people.find((p) => p.personId === people.Ben);
+  if (benDue) {
+    await prisma.payment.create({
+      data: {
+        house_id: houseId,
+        month: openMonth,
+        person_id: people.Ben,
+        amount_sen: benDue.dueSen,
+        marked_by_session: managerSessionId,
+      },
+    });
+  }
+
+  // An open swap round on the open month (round 2): two of five have
+  // answered, so the dashboard's swap status is live for both views.
+  const openRound = await openSwapRound(houseId, openMonth, []);
+  await saveChoice(houseId, openRound.id, people.Aina, places.master.id);
+  await saveChoice(houseId, openRound.id, people.Ben, places.regular.id);
+
   // Recorded month: typed-in totals only, no shares (a bit incomplete to
   // show the "Incomplete record" state; bills and two payments typed in).
   await prisma.house_month.create({

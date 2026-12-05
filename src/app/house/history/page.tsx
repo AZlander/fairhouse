@@ -6,6 +6,7 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import MonthSelect from "@/components/MonthSelect";
+import { monthLabel } from "@/lib/months";
 
 type MonthItem = {
   month: string;
@@ -109,7 +110,7 @@ function HistoryBody() {
               <li key={m.month}>
                 <Link href={`/house/history/${m.month}`} className="block">
                   <div className="flex items-baseline justify-between">
-                    <span className="font-medium">{m.month}</span>
+                    <span className="font-medium">{monthLabel(m.month)}</span>
                     <span className="text-sm text-secondary-text">{m.label}</span>
                   </div>
                   <div className="mt-1 flex justify-between text-sm">
@@ -140,7 +141,7 @@ function HistoryBody() {
             {myHistory.map((h) => (
               <li key={h.month}>
                 <div className="flex items-baseline justify-between">
-                  <span className="font-medium">{h.month}</span>
+                  <span className="font-medium">{monthLabel(h.month)}</span>
                   <span className="text-sm text-secondary-text">{h.label}</span>
                 </div>
                 <div className="mt-1 flex justify-between text-sm">

@@ -12,6 +12,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { monthLabel } from "@/lib/months";
 
 type ShareDetail = {
   billLabel: string;
@@ -195,7 +196,7 @@ function ReportBody() {
     <main className="mx-auto w-full max-w-md px-6 pb-16 pt-16">
       <div className="flex items-baseline justify-between">
         <h1 className="text-3xl font-semibold tracking-tight">Report</h1>
-        <span className="text-secondary-text">{month}</span>
+        <span className="text-secondary-text">{monthLabel(month)}</span>
       </div>
 
       {view.status === "closed" ? (

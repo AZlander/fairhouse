@@ -3,6 +3,7 @@
 // Full report rendering for a history month detail. Same content as the
 // report screen, minus manager actions (this is a historical view).
 import type { MonthReportView } from "@/server/report";
+import { monthLabel } from "@/lib/months";
 
 function rm(sen: number): string {
   return `RM${(sen / 100).toFixed(2)}`;
@@ -15,7 +16,7 @@ export default function ReportScreen({ view }: { view: MonthReportView }) {
   return (
     <main className="mx-auto w-full max-w-md px-6 pb-16 pt-16">
       <div className="flex items-baseline justify-between">
-        <h1 className="text-3xl font-semibold tracking-tight">{view.month}</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">{monthLabel(view.month)}</h1>
         <span className="text-sm text-secondary-text">
           {view.status === "closed" ? "Closed" : "Open, may change"}
         </span>
