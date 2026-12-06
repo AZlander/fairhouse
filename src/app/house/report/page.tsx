@@ -9,11 +9,12 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import StatusPill from "@/components/StatusPill";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { monthLabel } from "@/lib/months";
-import { rm } from "@/lib/money";
+import { parseRM, rm } from "@/lib/money";
 
 type ShareDetail = {
   billLabel: string;
@@ -59,12 +60,6 @@ type ReportView = {
 };
 
 
-function parseRM(text: string): number | null {
-  const t = text.trim();
-  if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
-  return Math.round(parseFloat(t) * 100);
-}
-
 function ReportBody() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -103,8 +98,8 @@ function ReportBody() {
 
   if (!month) {
     return (
-      <main className="mx-auto w-full max-w-md px-6 pt-16">
-        <h1 className="text-3xl font-semibold tracking-tight">Report</h1>
+      <main className="mx-auto w-full max-w-md px-6 pb-24">
+        <h1 className="text-2xl font-semibold tracking-tight">Report</h1>
         <p className="mt-4 text-secondary-text">Pick a month on your house page first.</p>
         <Link href="/house" className="mt-6 underline">Back to my house</Link>
       </main>
@@ -113,8 +108,8 @@ function ReportBody() {
 
   if (!view) {
     return (
-      <main className="mx-auto w-full max-w-md px-6 pt-16">
-        <h1 className="text-3xl font-semibold tracking-tight">Report</h1>
+      <main className="mx-auto w-full max-w-md px-6 pb-24">
+        <h1 className="text-2xl font-semibold tracking-tight">Report</h1>
         <p className="mt-4 text-secondary-text">Loading...</p>
       </main>
     );
@@ -201,9 +196,9 @@ function ReportBody() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-md px-6 pb-16 pt-16">
+    <main className="mx-auto w-full max-w-md px-6 pb-24">
       <div className="flex items-baseline justify-between">
-        <h1 className="text-3xl font-semibold tracking-tight">Report</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Report</h1>
         <span className="text-secondary-text">{monthLabel(month)}</span>
       </div>
 
@@ -240,36 +235,40 @@ function ReportBody() {
       )}
 
       {/* People: each person appears once, with their payments */}
-      <section className="rule-dotted mt-8 pt-6">
-        <ul className="space-y-6">
-          {view.people.map((p) => (
-            <PersonSection
-              key={p.personId}
-              person={p}
-              payments={paymentsByPerson.get(p.personId) ?? []}
-              manager={view.manager}
-              open={view.status === "open"}
-              expanded={expanded[p.personId] ?? false}
-              onToggleExpanded={() =>
-                setExpanded((e) => ({ ...e, [p.personId]: !e[p.personId] }))
-              }
-              payOpen={payOpen === p.personId}
-              onOpenPay={() => {
-                setPayOpen(p.personId);
-                setUndoOpen(null);
-              }}
-              onRecord={(amountSen) => recordPayment(p, amountSen)}
-              onClosePay={() => setPayOpen(null)}
-              undoOpen={undoOpen}
-              onAskUndo={setUndoOpen}
-              onUndo={undoPayment}
-            />
-          ))}
-        </ul>
+      <section className="rule-dotted mt-6 pt-6">
+        {view.house.billsTotalSen === 0 && view.house.feesTotalSen === 0 ? (
+          <p className="text-secondary-text">Nothing to split yet.</p>
+        ) : (
+          <ul className="space-y-6">
+            {view.people.map((p) => (
+              <PersonSection
+                key={p.personId}
+                person={p}
+                payments={paymentsByPerson.get(p.personId) ?? []}
+                manager={view.manager}
+                open={view.status === "open"}
+                expanded={expanded[p.personId] ?? false}
+                onToggleExpanded={() =>
+                  setExpanded((e) => ({ ...e, [p.personId]: !e[p.personId] }))
+                }
+                payOpen={payOpen === p.personId}
+                onOpenPay={() => {
+                  setPayOpen(p.personId);
+                  setUndoOpen(null);
+                }}
+                onRecord={(amountSen) => recordPayment(p, amountSen)}
+                onClosePay={() => setPayOpen(null)}
+                undoOpen={undoOpen}
+                onAskUndo={setUndoOpen}
+                onUndo={undoPayment}
+              />
+            ))}
+          </ul>
+        )}
       </section>
 
       {/* House totals: receipt style */}
-      <section className="rule-dotted mt-8 pt-6">
+      <section className="rule-dotted mt-6 pt-6">
         <h2 className="text-lg font-semibold">This house</h2>
         <dl className="mt-4 grid gap-1">
           <div className="flex justify-between">
@@ -408,19 +407,25 @@ function PersonSection({
 
   return (
     <li>
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="text-lg font-semibold">{p.nickname}</span>
-        {p.visible ? (
-          p.balanceSen > 0 ? (
-            <span className="tnum text-sm font-medium text-amber">
-              Unpaid: {rm(p.balanceSen)}
-            </span>
+      {/* Compact row: name left; status pill and small Record button right */}
+      <div className="flex min-h-12 items-center justify-between gap-2">
+        <span className="min-w-0 font-medium">{p.nickname}</span>
+        <span className="flex shrink-0 items-center gap-2">
+          {p.visible ? (
+            p.balanceSen > 0 ? (
+              <StatusPill tone="unpaid">Unpaid: {rm(p.balanceSen)}</StatusPill>
+            ) : (
+              <StatusPill tone="paid">✓ Paid</StatusPill>
+            )
           ) : (
-            <span className="text-sm font-medium text-ledger">✓ Paid</span>
-          )
-        ) : (
-          <span className="text-sm text-secondary-text">hidden</span>
-        )}
+            <span className="text-sm text-secondary-text">hidden</span>
+          )}
+          {canRecord && !payOpen && (
+            <Button variant="outline" size="sm" className="shrink-0" onClick={onOpenPay}>
+              Record
+            </Button>
+          )}
+        </span>
       </div>
 
       {p.visible && (
@@ -472,15 +477,6 @@ function PersonSection({
           )}
 
           {/* Payments: person-to-manager, recorded here (section 5.5) */}
-          {canRecord && !payOpen && (
-            <button
-              type="button"
-              className="mt-3 min-h-12 w-full rounded-md border border-hairline px-4 text-sm font-medium active:bg-muted"
-              onClick={onOpenPay}
-            >
-              Record payment
-            </button>
-          )}
           {canRecord && payOpen && (
             <div className="mt-3 rounded-md border border-hairline p-3">
               <Field>
@@ -551,8 +547,8 @@ export default function ReportPage() {
   return (
     <Suspense
       fallback={
-        <main className="mx-auto w-full max-w-md px-6 pt-16">
-          <h1 className="text-3xl font-semibold tracking-tight">Report</h1>
+        <main className="mx-auto w-full max-w-md px-6 pb-24">
+          <h1 className="text-2xl font-semibold tracking-tight">Report</h1>
           <p className="mt-4 text-secondary-text">Loading...</p>
         </main>
       }

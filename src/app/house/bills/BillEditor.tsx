@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import MonthSelect from "@/components/MonthSelect";
-import { rm } from "@/lib/money";
+import { parseRM, rm } from "@/lib/money";
 
 export type PersonOption = { id: string; nickname: string; active: boolean };
 
@@ -59,13 +59,6 @@ const MONTH_NAMES = [
 function monthName(month: string): string {
   const mm = Number(month.split("-")[1]);
   return MONTH_NAMES[mm - 1] ?? "This month";
-}
-
-
-function parseRM(text: string): number | null {
-  const t = text.trim();
-  if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
-  return Math.round(parseFloat(t) * 100);
 }
 
 export type BillFormState = {
@@ -288,8 +281,8 @@ export default function BillEditor({
   const nameOf = (id: string) => nicknames[id] ?? id.slice(-4);
 
   return (
-    <main className="mx-auto w-full max-w-md px-6 pb-16 pt-16">
-      <h1 className="text-3xl font-semibold tracking-tight">
+    <main className="mx-auto w-full max-w-md px-6 pb-24">
+      <h1 className="text-2xl font-semibold tracking-tight">
         {mode === "new" ? "Add a bill" : "Edit bill"}
       </h1>
 
@@ -312,7 +305,7 @@ export default function BillEditor({
       )}
 
       <form
-        className="rule-dotted mt-8 grid gap-4 pt-6"
+        className="rule-dotted mt-6 grid gap-4 pt-6"
         onSubmit={(e) => {
           e.preventDefault();
           if (!monthClosed) save();

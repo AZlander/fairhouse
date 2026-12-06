@@ -93,19 +93,19 @@ function HistoryBody() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-md px-6 pb-16 pt-16">
-      <h1 className="text-3xl font-semibold tracking-tight">History</h1>
+    <main className="mx-auto w-full max-w-md px-6 pb-24">
+      <h1 className="text-2xl font-semibold tracking-tight">History</h1>
 
-      <section className="rule-dotted mt-8 pt-6">
+      <section className="pt-4">
         <h2 className="text-lg font-semibold">Months</h2>
         {months === null ? (
           <p className="mt-2 text-secondary-text">Loading...</p>
         ) : months.length === 0 ? (
           <p className="mt-2 text-secondary-text">No months yet.</p>
         ) : (
-          <ul className="mt-4 space-y-4">
+          <ul className="rule-dotted mt-4 pt-4">
             {months.map((m) => (
-              <li key={m.month}>
+              <li key={m.month} className="pb-3">
                 <Link href={`/house/history/${m.month}`} className="block">
                   <div className="flex items-baseline justify-between">
                     <span className="font-medium">{monthLabel(m.month)}</span>
@@ -133,7 +133,7 @@ function HistoryBody() {
       </section>
 
       {myHistory && myHistory.length > 0 && (
-        <section className="rule-dotted mt-8 pt-6">
+        <section className="rule-dotted mt-6 pt-6">
           <h2 className="text-lg font-semibold">My history</h2>
           <ul className="mt-4 space-y-3">
             {myHistory.map((h) => (
@@ -170,7 +170,7 @@ function HistoryBody() {
       )}
 
       {isManager && (
-        <section className="rule-dotted mt-8 pt-6">
+        <section className="rule-dotted mt-6 pt-6">
           <h2 className="text-lg font-semibold">Add a past month</h2>
           <p className="mt-1 text-sm text-secondary-text">
             From old records: type in the bills total and what people
@@ -201,12 +201,6 @@ function HistoryBody() {
           </form>
         </section>
       )}
-
-      <div className="mt-8">
-        <Link href="/house" className="underline">
-          Back to my house
-        </Link>
-      </div>
     </main>
   );
 }
@@ -215,8 +209,8 @@ export default function HistoryPage() {
   return (
     <Suspense
       fallback={
-        <main className="mx-auto w-full max-w-md px-6 pt-16">
-          <h1 className="text-3xl font-semibold tracking-tight">History</h1>
+        <main className="mx-auto w-full max-w-md px-6 pb-24">
+          <h1 className="text-2xl font-semibold tracking-tight">History</h1>
           <p className="mt-4 text-secondary-text">Loading...</p>
         </main>
       }

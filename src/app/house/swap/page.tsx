@@ -115,8 +115,8 @@ function SwapBody() {
 
   if (!month) {
     return (
-      <main className="mx-auto w-full max-w-md px-6 pt-16">
-        <h1 className="text-3xl font-semibold tracking-tight">Swap check</h1>
+      <main className="mx-auto w-full max-w-md px-6 pb-24">
+        <h1 className="text-2xl font-semibold tracking-tight">Swap check</h1>
         <p className="mt-4 text-secondary-text">Pick a month on your house page first.</p>
         <Link href="/house" className="mt-6 underline">Back to my house</Link>
       </main>
@@ -124,13 +124,13 @@ function SwapBody() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-md px-6 pb-16 pt-16">
+    <main className="mx-auto w-full max-w-md px-6 pb-24">
       <div className="flex items-baseline justify-between">
-        <h1 className="text-3xl font-semibold tracking-tight">Swap check</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Swap check</h1>
         <span className="text-secondary-text">{monthLabel(month)}</span>
       </div>
 
-      <div className="mt-4">
+      <div className="pt-4">
         <h2 className="text-lg font-semibold">Would you swap rooms?</h2>
         <p className="mt-2 text-secondary-text">
           Each room has a monthly price per person. Look at the prices and
@@ -166,7 +166,7 @@ function SwapBody() {
       {rounds === null ? (
         <p className="mt-8 text-secondary-text">Loading...</p>
       ) : rounds.length === 0 ? (
-        <div className="rule-dotted mt-8 pt-6">
+        <div className="rule-dotted mt-6 pt-6">
           <p className="text-secondary-text">No rounds yet.</p>
           {isManager && (
             <div className="mt-4">
@@ -180,7 +180,7 @@ function SwapBody() {
           )}
         </div>
       ) : (
-        <div className="mt-8 space-y-10">
+        <div className="mt-6 space-y-10">
           {rounds.map((round) => (
             <section key={round.id} className="rule-dotted pt-6 first:pt-0 first:border-t-0">
               <div className="flex items-baseline justify-between">
@@ -294,12 +294,6 @@ function SwapBody() {
           )}
         </div>
       )}
-
-      <div className="mt-8">
-        <Link href={`/house?month=${month}`} className="underline">
-          Back to my house
-        </Link>
-      </div>
     </main>
   );
 }
@@ -308,8 +302,8 @@ export default function SwapPage() {
   return (
     <Suspense
       fallback={
-        <main className="mx-auto w-full max-w-md px-6 pt-16">
-          <h1 className="text-3xl font-semibold tracking-tight">Swap check</h1>
+        <main className="mx-auto w-full max-w-md px-6 pb-24">
+          <h1 className="text-2xl font-semibold tracking-tight">Swap check</h1>
           <p className="mt-4 text-secondary-text">Loading...</p>
         </main>
       }

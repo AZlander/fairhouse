@@ -115,8 +115,8 @@ export default function SettingsPage() {
 
   if (!setup) {
     return (
-      <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-6 pt-16">
-        <h1 className="text-3xl font-semibold tracking-tight">Settings</h1>
+      <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-6 pt-4">
+        <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
         <p className="mt-4 text-secondary-text">Loading...</p>
       </main>
     );
@@ -135,8 +135,8 @@ export default function SettingsPage() {
   };
 
   return (
-    <main className="mx-auto w-full max-w-md px-6 pb-16 pt-16">
-      <h1 className="text-3xl font-semibold tracking-tight">Settings</h1>
+    <main className="mx-auto w-full max-w-md px-6 pb-24 pt-4">
+      <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
       <p className="mt-2 text-secondary-text">
         Set up the house in four steps. Jump to any step below.
       </p>
