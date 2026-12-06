@@ -1,6 +1,19 @@
+import { connection } from "next/server";
 import { buttonVariants } from "@/components/ui/button";
+import { readSession } from "@/server/sessions";
+import { isDemoHouse } from "@/server/demo";
 
-export default function Home() {
+// Returning visitors keep their session cookie for 60 days, so a house
+// member who opens the site address gets a way back to their house
+// instead of only "Create house" (no automatic redirect: the page is
+// still the entry point for a fresh phone or browser).
+export const instant = false;
+
+export default async function Home() {
+  await connection();
+  const session = await readSession();
+  const demo = session ? await isDemoHouse(session.houseId) : false;
+
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-6 pb-8 pt-16">
       <h1 className="text-4xl font-semibold tracking-tight">FairHouse</h1>
@@ -24,9 +37,20 @@ export default function Home() {
       </ul>
 
       <div className="mt-auto space-y-3 pt-12">
+        {session && (
+          <a
+            href="/house"
+            className={`${buttonVariants({ size: "lg" })} flex h-12 w-full items-center justify-center text-base`}
+          >
+            {demo ? "Back to the demo" : "Open my house"}
+          </a>
+        )}
         <a
           href="/create"
-          className={`${buttonVariants({ size: "lg" })} flex h-12 w-full items-center justify-center text-base`}
+          className={`${buttonVariants({
+            variant: session ? "outline" : "default",
+            size: "lg",
+          })} flex h-12 w-full items-center justify-center text-base`}
         >
           Create house
         </a>
@@ -37,6 +61,12 @@ export default function Home() {
           Try demo
         </a>
         <p className="mt-4 text-center text-sm text-secondary-text">
+          Manager on a new phone?{" "}
+          <a href="/recover" className="underline underline-offset-4">
+            Use your recovery code
+          </a>
+        </p>
+        <p className="text-center text-sm text-secondary-text">
           Built for the ILMUcode: Jom Bina hackathon.
         </p>
       </div>

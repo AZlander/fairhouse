@@ -33,7 +33,7 @@ import type {
   Place as EnginePlace,
 } from "@/engine/types";
 import { monthLabel } from "@/lib/months";
-import { rm } from "@/lib/money";
+import { parseRM, parseSignedRM, rm } from "@/lib/money";
 
 type Place = { id: string; label: string; has_ac: boolean };
 type Person = { id: string; nickname: string; active: boolean; claimed: boolean };
@@ -55,14 +55,6 @@ const monthNow = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 };
-
-
-// RM input -> sen; null when empty or invalid.
-function parseRM(text: string): number | null {
-  const t = text.trim();
-  if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
-  return Math.round(parseFloat(t) * 100);
-}
 
 async function api(path: string, init: RequestInit): Promise<{ ok: boolean; message?: string }> {
   const res = await fetch(path, {
@@ -846,8 +838,8 @@ function AddAdjustment({
       className="mt-4 space-y-3"
       onSubmit={(e) => {
         e.preventDefault();
-        const sen = parseRM(amount);
-        if (!placeId || sen === null) {
+        const sen = parseSignedRM(amount);
+        if (!placeId || sen === null || sen === 0) {
           setInvalid(true);
           return;
         }

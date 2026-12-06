@@ -1,6 +1,7 @@
-// Unit tests for the shared screen money formatter (src/lib/money.ts).
+// Unit tests for the shared screen money formatter and money-input
+// parsers (src/lib/money.ts).
 import { describe, expect, it } from "vitest";
-import { rm } from "../src/lib/money";
+import { rm, parseRM, parseSignedRM } from "../src/lib/money";
 
 describe("rm", () => {
   it("formats sen as ringgit with two decimals", () => {
@@ -31,5 +32,41 @@ describe("rm", () => {
     });
     expect(engine).toContain("RM1,300.00");
     expect(engine).toContain(rm(130000));
+  });
+});
+
+describe("parseRM", () => {
+  it("parses unsigned ringgit with up to two decimals", () => {
+    expect(parseRM("20")).toBe(2000);
+    expect(parseRM("10.50")).toBe(1050);
+    expect(parseRM(" 1300 ")).toBe(130000);
+  });
+
+  it("rejects signs, extra decimals and empty text", () => {
+    expect(parseRM("-10")).toBeNull();
+    expect(parseRM("10.505")).toBeNull();
+    expect(parseRM("")).toBeNull();
+  });
+});
+
+describe("parseSignedRM", () => {
+  it("parses negative amounts with the minus or Unicode minus", () => {
+    expect(parseSignedRM("-10")).toBe(-1000);
+    expect(parseSignedRM("-10.50")).toBe(-1050);
+    expect(parseSignedRM("−5")).toBe(-500);
+  });
+
+  it("still parses positive amounts like parseRM", () => {
+    expect(parseSignedRM("10.50")).toBe(1050);
+    expect(parseSignedRM("0")).toBe(0);
+  });
+
+  it("rejects a bare minus, extra decimals and other junk", () => {
+    expect(parseSignedRM("-")).toBeNull();
+    expect(parseSignedRM("−")).toBeNull();
+    expect(parseSignedRM("10.505")).toBeNull();
+    expect(parseSignedRM("")).toBeNull();
+    expect(parseSignedRM("+-10")).toBeNull();
+    expect(parseSignedRM("10-")).toBeNull();
   });
 });
