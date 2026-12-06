@@ -21,26 +21,6 @@ export default async function Home() {
         Split house bills fairly, and show everyone why.
       </p>
 
-      {/* Static example: invented numbers, what the report explains */}
-      <div className="mt-6 rounded-lg border border-hairline bg-card p-4">
-        <p className="text-xs text-secondary-text">Example</p>
-        <div className="rule-dotted mt-2 pt-2">
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="font-medium">Electricity</span>
-            <span className="tnum">RM150.00</span>
-          </div>
-          <div className="mt-1 flex items-baseline justify-between gap-2">
-            <span>Chong</span>
-            <span className="tnum">RM43.33</span>
-          </div>
-          <p className="mt-2 text-sm leading-relaxed text-secondary-text">
-            Why? RM150.00 bill, minus RM20.00 that the 2 AC people pay extra
-            = RM130.00, split by 3 = RM43.33 each
-          </p>
-        </div>
-      </div>
-      <p className="mt-1 text-xs text-secondary-text">All people and amounts above are invented.</p>
-
       <div className="rule-dotted mt-8 pt-6">
         <p className="leading-relaxed">
           Rooms are not equal &mdash; shared or single, with or without air
