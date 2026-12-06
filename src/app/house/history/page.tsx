@@ -93,7 +93,7 @@ function HistoryBody() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-md px-6 pb-24">
+    <main className="mx-auto w-full max-w-md px-6 pb-24 pt-4">
       <h1 className="text-2xl font-semibold tracking-tight">History</h1>
 
       <section className="pt-4">

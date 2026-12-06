@@ -118,7 +118,7 @@ function SwapBody() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-md px-6 pb-24">
+    <main className="mx-auto w-full max-w-md px-6 pb-24 pt-4">
       <MonthSelect
         aria-label="Month"
         value={month}

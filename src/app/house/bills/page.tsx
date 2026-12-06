@@ -72,7 +72,7 @@ function BillsList() {
   }, [load]);
 
   return (
-    <main className="mx-auto w-full max-w-md px-6 pb-24">
+    <main className="mx-auto w-full max-w-md px-6 pb-24 pt-4">
       <MonthSelect
         aria-label="Month"
         value={month}
@@ -157,7 +157,7 @@ function BillsList() {
 export default function BillsPage() {
   return (
     <Suspense fallback={
-      <main className="mx-auto w-full max-w-md px-6 pb-24">
+      <main className="mx-auto w-full max-w-md px-6 pb-24 pt-4">
         <h1 className="text-2xl font-semibold tracking-tight">Bills</h1>
         <p className="mt-4 text-secondary-text">Loading...</p>
       </main>

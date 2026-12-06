@@ -102,7 +102,7 @@ function ReportBody() {
 
   if (!view) {
     return (
-      <main className="mx-auto w-full max-w-md px-6 pb-24">
+      <main className="mx-auto w-full max-w-md px-6 pb-24 pt-4">
         <h1 className="text-2xl font-semibold tracking-tight">Report</h1>
         <p className="mt-4 text-secondary-text">Loading...</p>
       </main>
@@ -190,7 +190,7 @@ function ReportBody() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-md px-6 pb-24">
+    <main className="mx-auto w-full max-w-md px-6 pb-24 pt-4">
       <MonthSelect
         aria-label="Month"
         value={month}
