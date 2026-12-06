@@ -44,15 +44,15 @@ export default function RecordedScreen({
   }
 
   return (
-    <main className="mx-auto w-full max-w-md px-6 pb-16 pt-16">
+    <main className="mx-auto w-full max-w-md px-6 pb-24">
       <div className="flex items-baseline justify-between">
-        <h1 className="text-3xl font-semibold tracking-tight">{monthLabel(view.month)}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">{monthLabel(view.month)}</h1>
         <span className="text-sm text-secondary-text">
           {view.complete ? "Recorded before FairHouse" : "Incomplete record"}
         </span>
       </div>
 
-      <section className="rule-dotted mt-8 pt-6">
+      <section className="rule-dotted mt-6 pt-6">
         <div className="flex justify-between">
           <span>Bills total</span>
           <span className="tnum">{rm(view.billsTotalSen)}</span>

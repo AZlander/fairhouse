@@ -8,16 +8,15 @@
 import { connection } from "next/server";
 import Link from "next/link";
 import { readSession } from "@/server/sessions";
-import { getPrisma } from "@/server/db";
 import { getHouseView } from "@/server/houseview";
 import {
   MonthNav,
   BillLineWithWhy,
   UnpaidPerson,
-  NavLink,
 } from "./dashboard-parts";
 import { monthLabel } from "@/lib/months";
 import { rm } from "@/lib/money";
+import StatusPill from "@/components/StatusPill";
 
 export const instant = false;
 
@@ -52,40 +51,24 @@ export default async function HousePage({
   const { month } = await searchParams;
   const selected = month && /^\d{4}-\d{2}$/.test(month) ? month : currentMonth();
 
-  const prisma = getPrisma();
-  const [house, person, view] = await Promise.all([
-    prisma.house.findFirst({
-      where: { id: session.houseId },
-      select: { name: true },
-    }),
-    session.personId
-      ? prisma.person.findFirst({
-          where: { id: session.personId, house_id: session.houseId },
-          select: { nickname: true },
-        })
-      : Promise.resolve(null),
-    session.personId || session.isManager
-      ? getHouseView(session.houseId, selected, session.personId, session.isManager)
-      : Promise.resolve(null),
-  ]);
+  const view = session.personId || session.isManager
+    ? await getHouseView(session.houseId, selected, session.personId, session.isManager)
+    : null;
 
   const monthOpen = view?.status !== "closed";
 
-  return (
-    <main className="mx-auto w-full max-w-md px-6 pb-8 pt-16">
-      <h1 className="text-3xl font-semibold tracking-tight">{house?.name ?? "House"}</h1>
-      <p className="mt-2 text-secondary-text">
-        {person ? `You are ${person.nickname}` : "You have not picked a name yet"}
-        {session.isManager ? " (manager)" : ""}
-      </p>
+  // The house name and "You are Aina (manager)" line live in the shared
+  // header (house/layout.tsx); this page starts at the month dropdown.
 
+  return (
+    <main className="mx-auto w-full max-w-md px-6 pb-24">
       {/* Shared month dropdown */}
-      <div className="rule-dotted mt-8 pt-6">
+      <div className="pt-4">
         <MonthNav month={selected} />
       </div>
 
       {view === null ? (
-        <div className="rule-dotted mt-8 pt-6">
+        <div className="rule-dotted mt-6 pt-6">
           <p className="text-secondary-text">
             Pick your name to see your month.
           </p>
@@ -257,15 +240,15 @@ export default async function HousePage({
               <p className="tnum mt-1 text-5xl font-semibold tracking-tight text-ink">
                 {rm(view.mine.dueSen)}
               </p>
-              <p className="mt-2 text-sm font-medium">
+              <p className="mt-2 pb-3 text-sm font-medium">
                 {view.mine.status === "nothing" ? (
                   "Nothing due this month"
                 ) : view.mine.status === "paid" ? (
-                  <span className="text-ledger">Paid</span>
+                  <StatusPill tone="paid">✓ Paid</StatusPill>
                 ) : view.mine.status === "part" ? (
-                  <span className="text-amber">{rm(view.mine.balanceSen)} left to pay</span>
+                  <StatusPill tone="unpaid">{rm(view.mine.balanceSen)} left to pay</StatusPill>
                 ) : (
-                  <span className="text-amber">Not paid yet</span>
+                  <StatusPill tone="unpaid">Not paid yet</StatusPill>
                 )}
               </p>
               {view.mine.feeLines.length > 0 && (
@@ -306,15 +289,15 @@ export default async function HousePage({
               <p className="tnum mt-1 text-5xl font-semibold tracking-tight text-ink">
                 {rm(view.mine.dueSen)}
               </p>
-              <p className="mt-2 text-sm font-medium">
+              <p className="mt-2 pb-3 text-sm font-medium">
                 {view.mine.status === "nothing" ? (
                   "Nothing due this month"
                 ) : view.mine.status === "paid" ? (
-                  <span className="text-ledger">Paid</span>
+                  <StatusPill tone="paid">✓ Paid</StatusPill>
                 ) : view.mine.status === "part" ? (
-                  <span className="text-amber">{rm(view.mine.balanceSen)} left to pay</span>
+                  <StatusPill tone="unpaid">{rm(view.mine.balanceSen)} left to pay</StatusPill>
                 ) : (
-                  <span className="text-amber">Not paid yet</span>
+                  <StatusPill tone="unpaid">Not paid yet</StatusPill>
                 )}
               </p>
               <p className="mt-1 text-sm text-secondary-text">
@@ -415,15 +398,6 @@ export default async function HousePage({
           )}
         </>
       )}
-
-      {/* Area links, both views; Settings manager-only */}
-      <nav className="rule-dotted mt-8 space-y-3 border-t-0 pt-0">
-        <NavLink href={`/house/bills?month=${selected}`}>Bills</NavLink>
-        <NavLink href={`/house/report?month=${selected}`}>Report</NavLink>
-        <NavLink href="/house/history">History</NavLink>
-        <NavLink href={`/house/swap?month=${selected}`}>Swap check</NavLink>
-        {session.isManager && <NavLink href="/house/settings">Settings</NavLink>}
-      </nav>
     </main>
   );
 }

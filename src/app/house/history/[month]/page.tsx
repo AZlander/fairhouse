@@ -22,8 +22,8 @@ export default async function MonthDetailPage({
   const session = await readSession();
   if (!session) {
     return (
-      <main className="mx-auto w-full max-w-md px-6 pt-16">
-        <h1 className="text-3xl font-semibold tracking-tight">History</h1>
+      <main className="mx-auto w-full max-w-md px-6 pb-24 pt-4">
+        <h1 className="text-2xl font-semibold tracking-tight">History</h1>
         <p className="mt-4 text-secondary-text">Open your house link first.</p>
       </main>
     );

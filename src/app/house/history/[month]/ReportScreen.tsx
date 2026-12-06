@@ -12,20 +12,20 @@ export default function ReportScreen({ view }: { view: MonthReportView }) {
   const difference = charged - view.house.billsTotalSen - view.house.surplusSen;
 
   return (
-    <main className="mx-auto w-full max-w-md px-6 pb-16 pt-16">
+    <main className="mx-auto w-full max-w-md px-6 pb-24">
       <div className="flex items-baseline justify-between">
-        <h1 className="text-3xl font-semibold tracking-tight">{monthLabel(view.month)}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">{monthLabel(view.month)}</h1>
         <span className="text-sm text-secondary-text">
           {view.status === "closed" ? "Closed" : "Open, may change"}
         </span>
       </div>
 
-      <section className="rule-dotted mt-8 pt-6">
+      <section className="rule-dotted mt-6 pt-6">
         <ul className="space-y-4">
           {view.people.map((p) => (
             <li key={p.personId}>
               <div className="flex items-baseline justify-between gap-2">
-                <span className="text-lg font-semibold">{p.nickname}</span>
+                <span className="font-medium">{p.nickname}</span>
                 {p.visible ? (
                   <span className={`tnum text-lg font-semibold ${p.balanceSen > 0 ? "text-amber" : "text-ledger"}`}>
                     {p.balanceSen > 0 ? rm(p.balanceSen) : "paid"}
@@ -51,7 +51,7 @@ export default function ReportScreen({ view }: { view: MonthReportView }) {
         </ul>
       </section>
 
-      <section className="rule-dotted mt-8 pt-6">
+      <section className="rule-dotted mt-6 pt-6">
         <h2 className="text-lg font-semibold">This house</h2>
         <dl className="mt-4 grid gap-1">
           <div className="flex justify-between">

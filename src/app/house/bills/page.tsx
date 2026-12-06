@@ -8,8 +8,9 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
-import { monthLabel } from "@/lib/months";
+import { monthLabel, currentMonthKL } from "@/lib/months";
 import { rm } from "@/lib/money";
+import MonthSelect from "@/components/MonthSelect";
 
 type BillRow = {
   id: string;
@@ -45,7 +46,10 @@ function showsType(label: string, type: string): boolean {
 function BillsList() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const month = searchParams.get("month") ?? "";
+  const rawMonth = searchParams.get("month") ?? "";
+  // No or bad ?month= falls back to the current month in Malaysia, so the
+  // tab bar and direct links always land on real data.
+  const month = /^\d{4}-\d{2}$/.test(rawMonth) ? rawMonth : currentMonthKL();
   const [bills, setBills] = useState<BillRow[] | null>(null);
   const [isManager, setIsManager] = useState(false);
 
@@ -67,43 +71,39 @@ function BillsList() {
     load();
   }, [load]);
 
-  if (!month) {
-    return (
-      <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-6 pt-16">
-        <h1 className="text-3xl font-semibold tracking-tight">Bills</h1>
-        <p className="mt-4 text-secondary-text">Pick a month on your house page first.</p>
-        <Link href="/house" className="mt-6 underline">Back to my house</Link>
-      </main>
-    );
-  }
-
   return (
-    <main className="mx-auto w-full max-w-md px-6 pb-16 pt-16">
-      <div className="flex items-baseline justify-between">
-        <h1 className="text-3xl font-semibold tracking-tight">Bills</h1>
+    <main className="mx-auto w-full max-w-md px-6 pb-24 pt-4">
+      <MonthSelect
+        aria-label="Month"
+        value={month}
+        onValueChange={(m) => router.push(`/house/bills?month=${m}`)}
+      />
+
+      <div className="flex items-baseline justify-between pt-4">
+        <h1 className="text-2xl font-semibold tracking-tight">Bills</h1>
         <span className="text-secondary-text">{monthLabel(month)}</span>
       </div>
 
-      <div className="rule-dotted mt-8 pt-6">
+      <div className="pt-4">
         {bills === null ? (
           <p className="text-secondary-text">Loading...</p>
         ) : bills.length === 0 ? (
-          <div>
-            <p className="text-secondary-text">No bills yet this month.</p>
+          <div className="rule-dotted pt-6">
+            <p className="text-secondary-text">No bills this month yet.</p>
             {isManager && (
-              <p className="mt-2 text-sm text-secondary-text">
+              <p className="mt-1 text-sm text-secondary-text">
                 Add the rent, electricity and water as they arrive.
               </p>
             )}
           </div>
         ) : (
-          <ul className="space-y-3">
+          <ul className="rule-dotted pt-2">
             {bills.map((b) => (
               <li key={b.id} className="min-h-12">
                 {isManager ? (
                   <Link
                     href={`/house/bills/${b.id}`}
-                    className="flex min-h-12 items-center justify-between gap-2 active:bg-muted"
+                    className="flex min-h-12 items-center justify-between gap-2 border-b border-hairline active:bg-muted last:border-b-0"
                   >
                     <span className="min-w-0">
                       <span className="font-medium">{b.label || typeLabelOf(b.type)}</span>
@@ -122,7 +122,7 @@ function BillsList() {
                 ) : (
                   // Housemates cannot edit bills: the row is plain text,
                   // not a link that would only redirect them home.
-                  <span className="flex min-h-12 items-center gap-2">
+                  <span className="flex min-h-12 items-center gap-2 border-b border-hairline last:border-b-0">
                     <span className="min-w-0">
                       <span className="font-medium">{b.label || typeLabelOf(b.type)}</span>
                       {showsType(b.label, b.type) && (
@@ -150,12 +150,6 @@ function BillsList() {
           </Link>
         </div>
       )}
-
-      <div className="mt-6">
-        <Link href={`/house?month=${month}`} className="underline">
-          Back to my house
-        </Link>
-      </div>
     </main>
   );
 }
@@ -163,8 +157,8 @@ function BillsList() {
 export default function BillsPage() {
   return (
     <Suspense fallback={
-      <main className="mx-auto w-full max-w-md px-6 pt-16">
-        <h1 className="text-3xl font-semibold tracking-tight">Bills</h1>
+      <main className="mx-auto w-full max-w-md px-6 pb-24 pt-4">
+        <h1 className="text-2xl font-semibold tracking-tight">Bills</h1>
         <p className="mt-4 text-secondary-text">Loading...</p>
       </main>
     }>

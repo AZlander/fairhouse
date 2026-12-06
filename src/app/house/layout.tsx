@@ -1,11 +1,13 @@
-// House layout: shows the demo banner when the session's house is a
-// demo, plus the view-as switch for demo managers.
+// House layout: shared header (house name, "You are <name>" line,
+// manager Settings gear), the fixed bottom tab bar, and the demo banner
+// with the view-as switch when the session's house is a demo.
 import { connection } from "next/server";
 import { readSession } from "@/server/sessions";
 import { isDemoHouse } from "@/server/demo";
 import { getPrisma } from "@/server/db";
 import DemoBanner from "./DemoBanner";
 import HouseHeader from "./HouseHeader";
+import HouseTabBar from "./HouseTabBar";
 
 export const instant = false;
 
@@ -22,14 +24,33 @@ export default async function HouseLayout({ children }: { children: React.ReactN
     where: { id: session.houseId },
     select: { name: true },
   });
-  const header = <HouseHeader houseName={houseRow?.name ?? "House"} />;
+
+  let nickname: string | null = null;
+  if (session.personId) {
+    const personRow = await prisma0.person.findUnique({
+      where: { id: session.personId },
+      select: { nickname: true },
+    });
+    nickname = personRow?.nickname ?? null;
+  }
+
+  const header = (
+    <HouseHeader
+      houseName={houseRow?.name ?? "House"}
+      subline={
+        nickname ? `You are ${nickname}${session.isManager ? " (manager)" : ""}` : undefined
+      }
+      isManager={session.isManager}
+    />
+  );
 
   const demo = await isDemoHouse(session.houseId);
   if (!demo) {
     return (
-      <div>
+      <div className="min-h-dvh pb-14">
         {header}
         {children}
+        <HouseTabBar />
       </div>
     );
   }
@@ -49,7 +70,7 @@ export default async function HouseLayout({ children }: { children: React.ReactN
   });
 
   return (
-    <div>
+    <div className="min-h-dvh pb-14">
       <DemoBanner
         people={people.map((p) => ({ id: p.id, nickname: p.nickname }))}
         currentPersonId={session.personId}
@@ -59,6 +80,7 @@ export default async function HouseLayout({ children }: { children: React.ReactN
       />
       {header}
       {children}
+      <HouseTabBar />
     </div>
   );
 }
