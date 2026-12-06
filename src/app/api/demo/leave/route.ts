@@ -13,7 +13,7 @@ export async function POST(request: Request) {
     if (!session) throw new ApiError(401, "UNAUTHORIZED", "Open your house link first");
 
     await demoLeave(session.id);
-    clearSessionCookie();
+    await clearSessionCookie();
     return NextResponse.json({ ok: true });
   } catch (e) {
     return errorResponse(e);
