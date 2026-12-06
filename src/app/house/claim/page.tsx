@@ -61,15 +61,15 @@ export default function ClaimPage() {
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-6 pb-8 pt-16">
-      <h1 className="text-3xl font-semibold tracking-tight">Pick your name</h1>
+    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-6 pb-24 pt-4">
+      <h1 className="text-2xl font-semibold tracking-tight">Pick your name</h1>
 
       <p className="mt-4 rounded-md bg-accent p-4 text-sm leading-relaxed text-accent-foreground">
         Anyone with this house link can join and see the bills. Only share it
         with people in the house.
       </p>
 
-      <div className="rule-dotted mt-8 pt-4">
+      <div className="rule-dotted mt-6 pt-4">
         {people === null ? (
           <p className="text-secondary-text">Loading...</p>
         ) : alreadyClaimed ? (

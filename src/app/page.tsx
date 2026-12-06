@@ -62,7 +62,7 @@ export default async function Home() {
         <a
           href="/demo"
           className={`${buttonVariants({
-            variant: session ? "default" : "outline",
+            variant: session ? "outline" : "default",
             size: "lg",
           })} flex h-12 w-full items-center justify-center text-base`}
         >
