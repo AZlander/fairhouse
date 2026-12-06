@@ -240,7 +240,7 @@ export default async function HousePage({
               <p className="tnum mt-1 text-5xl font-semibold tracking-tight text-ink">
                 {rm(view.mine.dueSen)}
               </p>
-              <p className="mt-2 text-sm font-medium">
+              <p className="mt-2 pb-3 text-sm font-medium">
                 {view.mine.status === "nothing" ? (
                   "Nothing due this month"
                 ) : view.mine.status === "paid" ? (
@@ -289,7 +289,7 @@ export default async function HousePage({
               <p className="tnum mt-1 text-5xl font-semibold tracking-tight text-ink">
                 {rm(view.mine.dueSen)}
               </p>
-              <p className="mt-2 text-sm font-medium">
+              <p className="mt-2 pb-3 text-sm font-medium">
                 {view.mine.status === "nothing" ? (
                   "Nothing due this month"
                 ) : view.mine.status === "paid" ? (
