@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -810,11 +810,15 @@ function AddOccupancy({
               <option key={p.id} value={p.id}>{p.label}</option>
             ))}
           </select>
+          <p className="text-sm text-secondary-text">Moved in (month)</p>
           <MonthSelect
-            aria-label="From month"
+            aria-label="Moved in (month)"
             value={fromMonth}
             onValueChange={setFromMonth}
           />
+          <FieldDescription>
+            Leave as this month if they already live here.
+          </FieldDescription>
           <Button type="submit">Place</Button>
         </div>
       </Field>
