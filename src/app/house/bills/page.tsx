@@ -8,8 +8,9 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
-import { monthLabel } from "@/lib/months";
+import { monthLabel, currentMonthKL } from "@/lib/months";
 import { rm } from "@/lib/money";
+import MonthSelect from "@/components/MonthSelect";
 
 type BillRow = {
   id: string;
@@ -45,7 +46,10 @@ function showsType(label: string, type: string): boolean {
 function BillsList() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const month = searchParams.get("month") ?? "";
+  const rawMonth = searchParams.get("month") ?? "";
+  // No or bad ?month= falls back to the current month in Malaysia, so the
+  // tab bar and direct links always land on real data.
+  const month = /^\d{4}-\d{2}$/.test(rawMonth) ? rawMonth : currentMonthKL();
   const [bills, setBills] = useState<BillRow[] | null>(null);
   const [isManager, setIsManager] = useState(false);
 
@@ -67,19 +71,15 @@ function BillsList() {
     load();
   }, [load]);
 
-  if (!month) {
-    return (
-      <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-6 pb-24">
-        <h1 className="text-2xl font-semibold tracking-tight">Bills</h1>
-        <p className="mt-4 text-secondary-text">Pick a month on your house page first.</p>
-        <Link href="/house" className="mt-6 underline">Back to my house</Link>
-      </main>
-    );
-  }
-
   return (
     <main className="mx-auto w-full max-w-md px-6 pb-24">
-      <div className="flex items-baseline justify-between">
+      <MonthSelect
+        aria-label="Month"
+        value={month}
+        onValueChange={(m) => router.push(`/house/bills?month=${m}`)}
+      />
+
+      <div className="flex items-baseline justify-between pt-4">
         <h1 className="text-2xl font-semibold tracking-tight">Bills</h1>
         <span className="text-secondary-text">{monthLabel(month)}</span>
       </div>

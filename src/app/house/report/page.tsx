@@ -13,8 +13,9 @@ import StatusPill from "@/components/StatusPill";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { monthLabel } from "@/lib/months";
+import { monthLabel, currentMonthKL } from "@/lib/months";
 import { parseRM, rm } from "@/lib/money";
+import MonthSelect from "@/components/MonthSelect";
 
 type ShareDetail = {
   billLabel: string;
@@ -63,7 +64,10 @@ type ReportView = {
 function ReportBody() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const month = searchParams.get("month") ?? "";
+  const rawMonth = searchParams.get("month") ?? "";
+  // No or bad ?month= falls back to the current month in Malaysia, so the
+  // tab bar and direct links always land on real data.
+  const month = /^\d{4}-\d{2}$/.test(rawMonth) ? rawMonth : currentMonthKL();
   const [view, setView] = useState<ReportView | null>(null);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
@@ -95,16 +99,6 @@ function ReportBody() {
     const t = setTimeout(() => setSavedMsg(null), 1500);
     return () => clearTimeout(t);
   }, [savedMsg]);
-
-  if (!month) {
-    return (
-      <main className="mx-auto w-full max-w-md px-6 pb-24">
-        <h1 className="text-2xl font-semibold tracking-tight">Report</h1>
-        <p className="mt-4 text-secondary-text">Pick a month on your house page first.</p>
-        <Link href="/house" className="mt-6 underline">Back to my house</Link>
-      </main>
-    );
-  }
 
   if (!view) {
     return (
@@ -197,7 +191,13 @@ function ReportBody() {
 
   return (
     <main className="mx-auto w-full max-w-md px-6 pb-24">
-      <div className="flex items-baseline justify-between">
+      <MonthSelect
+        aria-label="Month"
+        value={month}
+        onValueChange={(m) => router.push(`/house/report?month=${m}`)}
+      />
+
+      <div className="flex items-baseline justify-between pt-4">
         <h1 className="text-2xl font-semibold tracking-tight">Report</h1>
         <span className="text-secondary-text">{monthLabel(month)}</span>
       </div>

@@ -4,7 +4,7 @@
 // History. Active tab in ledger green. 56px tall with safe-area padding;
 // pages add their own bottom padding so content is never covered.
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { HomeIcon, ReceiptTextIcon, PieChartIcon, ArrowLeftRightIcon, ClockIcon } from "lucide-react";
 
 const TABS = [
@@ -22,6 +22,11 @@ function isActive(pathname: string, href: string): boolean {
 
 export default function HouseTabBar() {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
+  // Keep the month the user is looking at: if the URL says ?month=YYYY-MM,
+  // the Bills/Report/Swap links carry it so tabs never lose the month.
+  const month = searchParams.get("month");
+  const monthQuery = month && /^\d{4}-\d{2}$/.test(month) ? `?month=${month}` : "";
   return (
     <nav
       aria-label="Main"
@@ -33,7 +38,7 @@ export default function HouseTabBar() {
           return (
             <li key={href} className="flex-1">
               <Link
-                href={href}
+                href={`${href}${monthQuery}`}
                 aria-current={active ? "page" : undefined}
                 className={`flex h-full flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
                   active ? "text-ledger" : "text-secondary-text"
