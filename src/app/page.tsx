@@ -54,13 +54,20 @@ export default async function Home() {
         >
           Create house
         </a>
-        <p className="mt-4 text-center text-sm text-secondary-text">
-          Manager on a new phone?{" "}
-          <a href="/recover" className="underline underline-offset-4">
-            Use your recovery code
+        <div className="pt-6">
+          <p className="text-sm font-semibold">Already have a house?</p>
+          <a
+            href="/recover"
+            className={`${buttonVariants({ variant: "outline", size: "lg" })} mt-3 flex h-12 w-full items-center justify-center text-base`}
+          >
+            Recover my house
           </a>
-        </p>
-        <p className="text-center text-sm text-secondary-text">
+          <p className="mt-2 text-sm leading-relaxed text-secondary-text">
+            Manager on a new phone: use your recovery code. Housemates: open
+            the house link from your group chat.
+          </p>
+        </div>
+        <p className="pt-6 text-center text-sm text-secondary-text">
           Built for the ILMUcode: Jom Bina hackathon.
         </p>
       </div>
