@@ -117,18 +117,19 @@ export function UnpaidPerson({
     <li className="border-b border-hairline last:border-b-0">
       <div className="flex min-h-12 items-center justify-between gap-2">
         <span className="min-w-0 font-medium">{nickname}</span>
-        <StatusPill tone="unpaid">owes {rm(balanceSen)}</StatusPill>
-        {monthOpen && (
-          <Button
-            variant="outline"
-            size="sm"
-            className="shrink-0"
-            disabled={busy}
-            onClick={() => setOpen(!open)}
-          >
-            {open ? "Close" : "Record"}
-          </Button>
-        )}
+        <span className="flex shrink-0 items-center gap-2">
+          <StatusPill tone="unpaid">owes {rm(balanceSen)}</StatusPill>
+          {monthOpen && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => setOpen(!open)}
+            >
+              {open ? "Close" : "Record"}
+            </Button>
+          )}
+        </span>
       </div>
       {monthOpen ? (
         open && (
