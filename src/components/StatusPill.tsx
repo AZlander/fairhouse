@@ -1,10 +1,12 @@
 "use client";
 
-// Shared status pill: the same small rounded pill everywhere a paid or
-// unpaid status appears. Green for paid, amber for unpaid.
+// Shared status pill: the same small rounded pill everywhere a paid,
+// unpaid or overpaid status appears. Green for paid, amber for unpaid,
+// neutral for overpaid.
 const TONES = {
   paid: "bg-ledger/10 text-ledger",
   unpaid: "bg-amber/15 text-amber",
+  over: "bg-secondary text-foreground",
 } as const;
 
 export default function StatusPill({

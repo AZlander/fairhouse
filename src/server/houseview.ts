@@ -20,7 +20,7 @@ export type HouseView = {
     dueSen: number;
     paidSen: number;
     balanceSen: number;
-    status: "nothing" | "paid" | "part" | "unpaid";
+    status: "nothing" | "paid" | "part" | "unpaid" | "over";
     feeLines: Array<{ label: string; amountSen: number }>;
     shares: MonthReportView["people"][number]["shares"];
   } | null;
@@ -89,6 +89,20 @@ async function setupWarningsFor(
   return warnings;
 }
 
+// Status for the home screen's "My total" pill. Negative balance means
+// the person paid more than they were charged — shown, not folded into
+// "paid". Order matters: "over" is checked before "paid".
+export function mineStatus(
+  dueSen: number,
+  paidSen: number,
+  balanceSen: number
+): "nothing" | "paid" | "part" | "unpaid" | "over" {
+  if (dueSen === 0) return "nothing";
+  if (balanceSen < 0) return "over";
+  if (balanceSen === 0) return "paid";
+  return paidSen > 0 ? "part" : "unpaid";
+}
+
 export async function getHouseView(
   houseId: string,
   month: string,
@@ -119,14 +133,11 @@ export async function getHouseView(
           dueSen: mineRow.dueSen,
           paidSen: mineRow.paidSen,
           balanceSen: mineRow.balanceSen,
-          status:
-            mineRow.dueSen === 0
-              ? ("nothing" as const)
-              : mineRow.balanceSen <= 0
-                ? ("paid" as const)
-                : mineRow.paidSen > 0
-                  ? ("part" as const)
-                  : ("unpaid" as const),
+          status: mineStatus(
+            mineRow.dueSen,
+            mineRow.paidSen,
+            mineRow.balanceSen
+          ),
           feeLines: mineRow.feeLines,
           shares: mineRow.shares,
         }
