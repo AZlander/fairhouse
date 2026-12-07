@@ -171,11 +171,13 @@ describe.skipIf(!dbAvailable)("house scoping", () => {
     ).rejects.toMatchObject({ status: 404 });
 
     // adjustment created in house X must not appear in house Y
-    const adjX = await setAdjustment(houseX.house.id, {
-      placeId: houseX.place.id,
-      amountSen: 500,
-      fromMonth: "2026-12",
-    });
+    const adjX = (
+      await setAdjustment(houseX.house.id, {
+        placeId: houseX.place.id,
+        amountSen: 500,
+        fromMonth: "2026-12",
+      })
+    ).adjustment;
     await expect(
       deleteAdjustment(houseY.house.id, adjX.id)
     ).rejects.toMatchObject({ status: 404 });

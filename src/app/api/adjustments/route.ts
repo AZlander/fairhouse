@@ -17,8 +17,8 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-    const adjustment = await setAdjustment(session.houseId, parsed.data);
-    return NextResponse.json({ id: adjustment.id });
+    const { adjustment, needsReview } = await setAdjustment(session.houseId, parsed.data);
+    return NextResponse.json({ id: adjustment.id, needsReview });
   } catch (e) {
     return errorResponse(e);
   }
