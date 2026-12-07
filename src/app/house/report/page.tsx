@@ -111,6 +111,18 @@ function ReportBody() {
 
   const charged = view.house.sharesTotalSen + view.house.feesTotalSen;
   const difference = charged - view.house.billsTotalSen - view.house.surplusSen;
+  // Overpaid names and total: manager only, and only people whose
+  // individual amounts are visible (5.8) — same rule as the rows above.
+  const overpaidPeople = view.manager
+    ? view.people.filter((p) => p.visible && p.balanceSen < 0)
+    : [];
+  const overpaid = overpaidPeople.map(
+    (p) => `${p.nickname} ${rm(-p.balanceSen)}`
+  );
+  const overpaidTotal = overpaidPeople.reduce(
+    (s, p) => s + -p.balanceSen,
+    0
+  );
   // People with a balance left, from the report already on screen.
   const unpaidBeforeClose = view.unpaid;
   const paymentsByPerson = new Map<string, PaymentView[]>();
@@ -293,6 +305,17 @@ function ReportBody() {
             <dt>Collected so far</dt>
             <dd className="tnum">{rm(view.house.collectedSen)}</dd>
           </div>
+          {overpaid.length > 0 && (
+            <>
+              <div className="flex justify-between">
+                <dt>Overpaid</dt>
+                <dd className="tnum">{rm(overpaidTotal)}</dd>
+              </div>
+              <p className="text-sm text-secondary-text">
+                Overpaid by: {overpaid.join(", ")}
+              </p>
+            </>
+          )}
           <div className="rule-dotted mt-2 flex justify-between pt-2 font-semibold">
             <dt>Charged over bills</dt>
             <dd className="tnum">{rm(difference)}</dd>
@@ -414,6 +437,8 @@ function PersonSection({
           {p.visible ? (
             p.balanceSen > 0 ? (
               <StatusPill tone="unpaid">Unpaid: {rm(p.balanceSen)}</StatusPill>
+            ) : p.balanceSen < 0 ? (
+              <StatusPill tone="over">Overpaid: {rm(-p.balanceSen)}</StatusPill>
             ) : (
               <StatusPill tone="paid">✓ Paid</StatusPill>
             )

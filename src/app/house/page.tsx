@@ -245,6 +245,8 @@ export default async function HousePage({
                   "Nothing due this month"
                 ) : view.mine.status === "paid" ? (
                   <StatusPill tone="paid">✓ Paid</StatusPill>
+                ) : view.mine.status === "over" ? (
+                  <StatusPill tone="over">Overpaid {rm(-view.mine.balanceSen)}</StatusPill>
                 ) : view.mine.status === "part" ? (
                   <StatusPill tone="unpaid">{rm(view.mine.balanceSen)} left to pay</StatusPill>
                 ) : (
@@ -294,6 +296,8 @@ export default async function HousePage({
                   "Nothing due this month"
                 ) : view.mine.status === "paid" ? (
                   <StatusPill tone="paid">✓ Paid</StatusPill>
+                ) : view.mine.status === "over" ? (
+                  <StatusPill tone="over">Overpaid {rm(-view.mine.balanceSen)}</StatusPill>
                 ) : view.mine.status === "part" ? (
                   <StatusPill tone="unpaid">{rm(view.mine.balanceSen)} left to pay</StatusPill>
                 ) : (
