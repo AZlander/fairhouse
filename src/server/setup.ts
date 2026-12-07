@@ -4,7 +4,8 @@
 import { z } from "zod";
 import { getPrisma } from "./db";
 import { ApiError } from "./api";
-import { recalculateOpenLiveMonths } from "./bills";
+import { recalculateOpenLiveMonths, type NeedsReview, type OccupancyRow } from "./bills";
+import { monthLabel } from "@/lib/months";
 
 const monthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Month must be YYYY-MM");
 
@@ -121,12 +122,16 @@ export async function deactivatePerson(houseId: string, personId: string) {
 
 // ---- Occupancy ----
 
-// One place per person per month: overlapping occupancies for a person
-// are rejected.
+// Placing someone from month M means: from M onward, this is their only
+// room. Within one transaction, any earlier occupancy still open at M is
+// ended the month before, and any placement starting at M or later is
+// deleted (a correction replaces it). Closed months are never rewritten
+// (their frozen report and privacy check read this table), so a closed
+// month at or after M blocks the placement.
 export async function setOccupancy(
   houseId: string,
   input: z.infer<typeof occupancyInput>
-) {
+): Promise<{ occupancy: OccupancyRow; needsReview: NeedsReview }> {
   const prisma = getPrisma();
 
   const person = await prisma.person.findFirst({
@@ -141,42 +146,64 @@ export async function setOccupancy(
     throw new ApiError(404, "NOT_FOUND", "Person or place not found");
   }
 
-  // End any open occupancy for this person before the new one starts.
-  await prisma.occupancy.updateMany({
-    where: {
-      person_id: input.personId,
-      house_id: houseId,
-      to_month: null,
-      OR: [{ from_month: { lt: input.fromMonth } }],
-    },
-    data: { to_month: previousMonth(input.fromMonth) },
+  await assertNoClosedMonthAtOrAfter(houseId, input.fromMonth);
+
+  const created = await prisma.$transaction(async (tx) => {
+    // Earlier placements still open at M: end them the month before.
+    await tx.occupancy.updateMany({
+      where: {
+        person_id: input.personId,
+        house_id: houseId,
+        from_month: { lt: input.fromMonth },
+        OR: [{ to_month: null }, { to_month: { gte: input.fromMonth } }],
+      },
+      data: { to_month: previousMonth(input.fromMonth) },
+    });
+    // Placements starting at M or later: replaced by this placement.
+    await tx.occupancy.deleteMany({
+      where: {
+        person_id: input.personId,
+        house_id: houseId,
+        from_month: { gte: input.fromMonth },
+      },
+    });
+    return tx.occupancy.create({
+      data: {
+        house_id: houseId,
+        person_id: input.personId,
+        place_id: input.placeId,
+        from_month: input.fromMonth,
+      },
+    });
   });
 
-  const created = await prisma.occupancy.create({
-    data: {
-      house_id: houseId,
-      person_id: input.personId,
-      place_id: input.placeId,
-      from_month: input.fromMonth,
-    },
-  });
-  await recalculateOpenLiveMonths(houseId);
-  return created;
+  const { needsReview } = await recalculateOpenLiveMonths(houseId);
+  return { occupancy: created, needsReview };
 }
 
-export async function endOccupancy(houseId: string, occupancyId: string, toMonth: string) {
+export async function endOccupancy(
+  houseId: string,
+  occupancyId: string,
+  toMonth: string
+): Promise<{ needsReview: NeedsReview }> {
   const month = monthSchema.parse(toMonth);
   const prisma = getPrisma();
   const occ = await prisma.occupancy.findFirst({
     where: { id: occupancyId, house_id: houseId },
-    select: { id: true },
+    select: { id: true, from_month: true },
   });
   if (!occ) throw new ApiError(404, "NOT_FOUND", "Occupancy not found");
+  if (month < occ.from_month) {
+    throw new ApiError(400, "INVALID", "Move-out month is before they moved in");
+  }
+  await assertNoClosedMonthAtOrAfter(houseId, month);
+
   await prisma.occupancy.update({
     where: { id: occupancyId },
     data: { to_month: month },
   });
-  await recalculateOpenLiveMonths(houseId);
+  const { needsReview } = await recalculateOpenLiveMonths(houseId);
+  return { needsReview };
 }
 
 // ---- Rent adjustments ----
@@ -204,8 +231,8 @@ export async function setAdjustment(
       from_month: input.fromMonth,
     },
   });
-  await recalculateOpenLiveMonths(houseId);
-  return created;
+  const { needsReview } = await recalculateOpenLiveMonths(houseId);
+  return { adjustment: created, needsReview };
 }
 
 export async function deleteAdjustment(houseId: string, adjustmentId: string) {
@@ -256,7 +283,7 @@ export async function updateRounding(houseId: string, rounding: "exact" | "up5")
     where: { id: houseId },
     data: { rounding },
   });
-  await recalculateOpenLiveMonths(houseId);
+  return recalculateOpenLiveMonths(houseId);
 }
 
 // Delete house and all its data (cascade), manager only.
@@ -269,4 +296,21 @@ function previousMonth(month: string): string {
   const [y, m] = month.split("-").map(Number);
   const date = new Date(Date.UTC(y, m - 2, 1));
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+// Closed months keep their frozen report, and their privacy check reads
+// the occupancy table, so occupancies covering them must not be rewritten.
+async function assertNoClosedMonthAtOrAfter(houseId: string, month: string) {
+  const prisma = getPrisma();
+  const closed = await prisma.house_month.findFirst({
+    where: { house_id: houseId, status: "closed", month: { gte: month } },
+    select: { month: true },
+  });
+  if (closed) {
+    throw new ApiError(
+      409,
+      "MONTH_CLOSED",
+      `${monthLabel(closed.month)} or a later month is closed. Reopen it or pick a later month.`
+    );
+  }
 }

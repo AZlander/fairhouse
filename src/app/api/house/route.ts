@@ -22,8 +22,8 @@ export async function PATCH(request: Request) {
         { status: 400 }
       );
     }
-    await updateRounding(session.houseId, parsed.data.rounding);
-    return NextResponse.json({ ok: true });
+    const { needsReview } = await updateRounding(session.houseId, parsed.data.rounding);
+    return NextResponse.json({ ok: true, needsReview });
   } catch (e) {
     return errorResponse(e);
   }

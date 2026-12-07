@@ -26,8 +26,8 @@ export async function PATCH(
       );
     }
     const { occupancyId } = await params;
-    await endOccupancy(session.houseId, occupancyId, parsed.data.toMonth);
-    return NextResponse.json({ ok: true });
+    const { needsReview } = await endOccupancy(session.houseId, occupancyId, parsed.data.toMonth);
+    return NextResponse.json({ ok: true, needsReview });
   } catch (e) {
     return errorResponse(e);
   }

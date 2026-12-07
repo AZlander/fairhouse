@@ -17,8 +17,8 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-    const occupancy = await setOccupancy(session.houseId, parsed.data);
-    return NextResponse.json({ id: occupancy.id });
+    const { occupancy, needsReview } = await setOccupancy(session.houseId, parsed.data);
+    return NextResponse.json({ id: occupancy.id, needsReview });
   } catch (e) {
     return errorResponse(e);
   }

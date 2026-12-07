@@ -56,14 +56,19 @@ const monthNow = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 };
 
-async function api(path: string, init: RequestInit): Promise<{ ok: boolean; message?: string }> {
+async function api(
+  path: string,
+  init: RequestInit
+): Promise<{ ok: boolean; message?: string; needsReview?: NeedsReviewItem[] }> {
   const res = await fetch(path, {
     ...init,
     headers: { "Content-Type": "application/json", ...(init.headers ?? {}) },
   });
   const data = await res.json().catch(() => ({}));
-  return { ok: res.ok, message: data.message };
+  return { ok: res.ok, message: data.message, needsReview: data.needsReview };
 }
+
+type NeedsReviewItem = { billId: string; month: string; label: string };
 
 const STEPS = [
   { key: "rooms", label: "Rooms" },
@@ -80,6 +85,7 @@ export default function SettingsPage() {
   const [step, setStep] = useState<StepKey | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [needsReview, setNeedsReview] = useState<NeedsReviewItem[]>([]);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const load = useCallback(async () => {
@@ -101,7 +107,10 @@ export default function SettingsPage() {
     load();
   }, [load]);
 
-  async function act(fn: () => Promise<{ ok: boolean; message?: string }>, okNotice: string) {
+  async function act(
+    fn: () => Promise<{ ok: boolean; message?: string; needsReview?: NeedsReviewItem[] }>,
+    okNotice: string
+  ) {
     setError(null);
     setNotice(null);
     const result = await fn();
@@ -110,6 +119,7 @@ export default function SettingsPage() {
       return;
     }
     setNotice(okNotice);
+    setNeedsReview(result.needsReview ?? []);
     await load();
   }
 
@@ -133,6 +143,24 @@ export default function SettingsPage() {
     "lives-where": "Put each person in their room, from the month they moved in. One room per person per month.",
     differences: "Skip this to split rent equally. Add room differences or fees only if your house has them.",
   };
+
+  // Shown under the step that made the change when a bill could not be
+  // re-split (e.g. someone was moved out of a month a bill still covers).
+  const needsReviewNotice = (sectionStep: StepKey) =>
+    sectionStep === step && needsReview.length > 0 ? (
+      <div role="status" className="mt-4 rounded-md border border-error/30 bg-error/5 p-3 text-sm text-error">
+        <p>These bills still use the old split. Open each one and update who it is for:</p>
+        <ul className="mt-2 list-inside list-disc">
+          {needsReview.map((item) => (
+            <li key={item.billId}>
+              <Link href={`/house/bills/${item.billId}`} className="underline">
+                {item.label} ({monthLabel(item.month)})
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </div>
+    ) : null;
 
   return (
     <main className="mx-auto w-full max-w-md px-6 pb-24 pt-4">
@@ -183,6 +211,7 @@ export default function SettingsPage() {
                         setStep("lives-where");
                         setNotice(null);
                         setError(null);
+                        setNeedsReview([]);
                       }}
                     >
                       <span className="font-medium">{p.label}</span>
@@ -228,6 +257,7 @@ export default function SettingsPage() {
               setStep(s.key);
               setNotice(null);
               setError(null);
+              setNeedsReview([]);
             }}
             aria-current={step === s.key}
             className={`min-h-12 rounded-md border px-3 text-base ${
@@ -312,6 +342,7 @@ export default function SettingsPage() {
         <section className="rule-dotted mt-6 pt-6">
           <h2 className="text-lg font-semibold">Step 3: Who lives where</h2>
           <p className="mt-1 text-sm text-secondary-text">{stepSentence["lives-where"]}</p>
+          {needsReviewNotice("lives-where")}
           <ul className="mt-4 space-y-2">
             {occupancies.map((o) => (
               <li key={o.id} className="flex min-h-12 items-center justify-between gap-2">
@@ -357,6 +388,7 @@ export default function SettingsPage() {
         <section className="rule-dotted mt-6 pt-6">
           <h2 className="text-lg font-semibold">Step 4: Room differences and fees (optional)</h2>
           <p className="mt-1 text-sm text-secondary-text">{stepSentence.differences}</p>
+          {needsReviewNotice("differences")}
 
           <div className="mt-3">
             <Button

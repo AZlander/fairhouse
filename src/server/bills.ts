@@ -356,9 +356,29 @@ export async function rewriteOpenLiveLines(): Promise<void> {
   }
 }
 
+// An occupancy, adjustment or rounding change can leave an open bill that
+// cannot be re-split: a member with no room that month (NO_PLACE), or
+// inputs that no longer validate. Its old shares are kept, and the caller
+// tells the manager which bills to open and update by hand.
+export type NeedsReview = Array<{ billId: string; month: string; label: string }>;
+
+// The occupancy rows buildEngineContext selects from.
+export type OccupancyRow = {
+  id: string;
+  house_id: string;
+  person_id: string;
+  place_id: string;
+  from_month: string;
+  to_month: string | null;
+};
+
 // Recalculate all open live months' bills. Called when occupancy,
 // adjustments or rounding change (section 4: open live months only).
-export async function recalculateOpenLiveMonths(houseId: string) {
+// Bills that cannot be re-split now are skipped (old shares kept) and
+// reported in needsReview; other errors still propagate.
+export async function recalculateOpenLiveMonths(
+  houseId: string
+): Promise<{ needsReview: NeedsReview }> {
   const prisma = getPrisma();
   const closedMonths = await prisma.house_month.findMany({
     where: { house_id: houseId, status: "closed" },
@@ -371,6 +391,8 @@ export async function recalculateOpenLiveMonths(houseId: string) {
     include: { members: { select: { person_id: true, percent_bp: true, custom_sen: true } } },
   });
 
+  const needsReview: NeedsReview = [];
+
   for (const bill of bills) {
     const input: BillInput = {
       month: bill.month,
@@ -382,9 +404,24 @@ export async function recalculateOpenLiveMonths(houseId: string) {
       config: bill.config as Record<string, unknown>,
     };
 
-    const ctx = await buildEngineContext(houseId, input);
-    const result = splitBill(ctx);
-    if (!result.ok) continue; // invalid after the change: leave the old shares
+    let result: Awaited<ReturnType<typeof splitBill>>;
+    try {
+      const ctx = await buildEngineContext(houseId, input);
+      result = splitBill(ctx);
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "NO_PLACE") {
+        // The person has no room that month: keep the old shares; the
+        // manager is told to update the bill by hand.
+        needsReview.push({ billId: bill.id, month: bill.month, label: bill.label });
+        continue;
+      }
+      throw e;
+    }
+    if (!result.ok) {
+      // Invalid after the change: leave the old shares, flag for review.
+      needsReview.push({ billId: bill.id, month: bill.month, label: bill.label });
+      continue;
+    }
 
     await prisma.$transaction(async (tx) => {
       await tx.bill_share.deleteMany({ where: { bill_id: bill.id } });
@@ -404,4 +441,6 @@ export async function recalculateOpenLiveMonths(houseId: string) {
       });
     });
   }
+
+  return { needsReview };
 }
