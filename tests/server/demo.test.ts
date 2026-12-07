@@ -2,9 +2,12 @@
 // for non-demo houses, and demo housekeeping.
 import { beforeAll, afterAll, describe, expect, it } from "vitest";
 import { getPrisma } from "../../src/server/db";
-import { createDemoHouse, demoViewAs, demoLeave } from "../../src/server/demo";
+import { createDemoHouse, demoViewAs, demoLeave, demoMonths } from "../../src/server/demo";
 import { getMonthReport } from "../../src/server/report";
 import { getSwapRoundView } from "../../src/server/swap";
+import { markPaid } from "../../src/server/payments";
+import { closeMonth } from "../../src/server/months";
+import { sessionView } from "../../src/server/sessions";
 
 const TEST_URL = process.env.TEST_DATABASE_URL;
 const dbAvailable = TEST_URL !== undefined;
@@ -122,7 +125,6 @@ describe.skipIf(!dbAvailable)("demo house", () => {
     expect(updated?.is_manager).toBe(true); // manager right kept underneath
 
     // readSession's swap: the viewed person, not a manager.
-    const { sessionView } = await import("../../src/server/sessions");
     const view = sessionView(updated!, true);
     expect(view.personId).toBe(ezra!.id);
     expect(view.isManager).toBe(false);
@@ -150,7 +152,69 @@ describe.skipIf(!dbAvailable)("demo house", () => {
     expect(unchanged?.view_as).toBeNull();
   });
 
-  it("leave deletes a demo session row and keeps the demo house", async () => {
+  it("leave revokes a demo session row and keeps the demo house", async () => {
+    const prisma = getTestPrisma();
+    const person = await prisma.person.findFirst({
+      where: { house_id: demo.houseId, nickname: "Ben" },
+    });
+    const session = await prisma.session.create({
+      data: {
+        house_id: demo.houseId,
+        token_hash: "lv-" + Math.random().toString(36).slice(2),
+        is_manager: true,
+        person_id: person!.id,
+        view_as: null,
+        expires_at: new Date(Date.now() + 3600_000),
+      },
+    });
+    await demoLeave(session.id);
+    // The row stays (payments and audit events reference it) but is
+    // revoked: readSession treats an expired row as no session.
+    const row = await prisma.session.findUnique({ where: { id: session.id } });
+    expect(row).not.toBeNull();
+    expect(row!.expires_at.getTime()).toBeLessThan(Date.now());
+    expect(row!.person_id).toBeNull();
+    expect(row!.view_as).toBeNull();
+    const view = sessionView(row!, true);
+    expect(view.personId).toBeNull();
+    // The house itself survives; it expires on its own.
+    const house = await prisma.house.findUnique({ where: { id: demo.houseId } });
+    expect(house?.is_demo).toBe(true);
+  });
+
+  it("leaving after recording a payment keeps the payment and its session link", async () => {
+    const prisma = getTestPrisma();
+    const person = await prisma.person.findFirst({
+      where: { house_id: demo.houseId, nickname: "Chong" },
+    });
+    const session = await prisma.session.create({
+      data: {
+        house_id: demo.houseId,
+        token_hash: "lv-" + Math.random().toString(36).slice(2),
+        is_manager: true,
+        expires_at: new Date(Date.now() + 3600_000),
+      },
+    });
+    // markPaid writes payment.marked_by_session = this session, which used
+    // to make the leave-delete violate the foreign key (P2003).
+    await markPaid(demo.houseId, session.id, {
+      month: demoMonths()[2], // the open month
+      personId: person!.id,
+      amountSen: 500,
+    });
+    const payment = await prisma.payment.findFirst({
+      where: { house_id: demo.houseId, person_id: person!.id, month: demoMonths()[2] },
+      orderBy: { marked_at: "desc" },
+    });
+    expect(payment?.marked_by_session).toBe(session.id);
+
+    await expect(demoLeave(session.id)).resolves.toBeUndefined();
+    const kept = await prisma.payment.findUnique({ where: { id: payment!.id } });
+    expect(kept).not.toBeNull();
+    expect(kept!.marked_by_session).toBe(session.id);
+  });
+
+  it("leaving after closing a month keeps the audit event and its session link", async () => {
     const prisma = getTestPrisma();
     const session = await prisma.session.create({
       data: {
@@ -160,12 +224,19 @@ describe.skipIf(!dbAvailable)("demo house", () => {
         expires_at: new Date(Date.now() + 3600_000),
       },
     });
-    await demoLeave(session.id);
-    const gone = await prisma.session.findUnique({ where: { id: session.id } });
-    expect(gone).toBeNull();
-    // The house itself survives; it expires on its own.
-    const house = await prisma.house.findUnique({ where: { id: demo.houseId } });
-    expect(house?.is_demo).toBe(true);
+    // closeMonth writes an audit_event with this session_id, which used
+    // to make the leave-delete violate the foreign key (P2003).
+    const month = demoMonths()[2];
+    await closeMonth(demo.houseId, session.id, month);
+    const event = await prisma.audit_event.findFirst({
+      where: { house_id: demo.houseId, month, session_id: session.id },
+    });
+    expect(event?.action).toBe("month_close");
+
+    await expect(demoLeave(session.id)).resolves.toBeUndefined();
+    const kept = await prisma.audit_event.findUnique({ where: { id: event!.id } });
+    expect(kept).not.toBeNull();
+    expect(kept!.session_id).toBe(session.id);
   });
 
   it("leave is refused for a real house session", async () => {

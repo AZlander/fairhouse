@@ -1,6 +1,7 @@
-// POST /api/demo/leave: exit the demo. Deletes this demo session row and
-// clears the cookie, then the page goes to "/". Non-demo sessions get 403.
-// The demo house is never deleted here; it expires on its own.
+// POST /api/demo/leave: exit the demo. Revokes this demo session (the row
+// stays, expired and unbound, because payments and audit events reference
+// it) and clears the cookie, then the page goes to "/". Non-demo sessions
+// get 403. The demo house is never deleted here; it expires on its own.
 import { NextResponse } from "next/server";
 import { errorResponse, checkOrigin, ApiError } from "@/server/api";
 import { demoLeave } from "@/server/demo";

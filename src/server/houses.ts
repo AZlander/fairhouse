@@ -131,10 +131,11 @@ export async function resetClaim(houseId: string, personId: string): Promise<voi
 }
 
 // Recovery gives a manager session. Every OTHER manager session in the
-// house is deleted (a lost phone loses manager access), and if the
-// manager had a name on one of them it moves to the new session — all in
-// one transaction, so the unique constraint on session.person_id is
-// never violated.
+// house is revoked — expired and unbound, a lost phone loses access —
+// because payments and audit events reference them and Postgres will not
+// delete a referenced session. If the manager had a name on one of them
+// it moves to the new session — all in one transaction, so the unique
+// constraint on session.person_id is never violated.
 export async function recoverManagerSession(houseId: string, newSessionId: string): Promise<void> {
   const prisma = getPrisma();
 
@@ -156,9 +157,11 @@ export async function recoverManagerSession(houseId: string, newSessionId: strin
       select: { person_id: true },
     });
 
-    // Delete every other manager session: a lost phone loses access.
-    await tx.session.deleteMany({
+    // Revoke every other manager session: a lost phone loses access.
+    // Clearing person_id frees the name for the new session below.
+    await tx.session.updateMany({
       where: { house_id: houseId, is_manager: true, id: { not: newSessionId } },
+      data: { expires_at: new Date(0), person_id: null },
     });
 
     if (!prior) return;

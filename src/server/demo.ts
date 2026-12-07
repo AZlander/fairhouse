@@ -335,8 +335,11 @@ export async function demoViewAs(sessionId: string, personId: string | null): Pr
   });
 }
 
-// Leave the demo: deletes this session row only. The demo house itself is
-// never deleted here; it expires on its own. Refused for non-demo houses.
+// Leave the demo: revokes this session. The row stays (payments and audit
+// events point at it, and Postgres will not delete a referenced session),
+// but expires_at in the past makes readSession treat it as gone. The demo
+// house itself is never deleted here; it expires on its own. Refused for
+// non-demo houses.
 export async function demoLeave(sessionId: string): Promise<void> {
   const prisma = getPrisma();
   const session = await prisma.session.findUnique({ where: { id: sessionId } });
@@ -350,7 +353,10 @@ export async function demoLeave(sessionId: string): Promise<void> {
     throw new ApiError(403, "FORBIDDEN", "Only demo sessions can leave the demo");
   }
 
-  await prisma.session.delete({ where: { id: sessionId } });
+  await prisma.session.update({
+    where: { id: sessionId },
+    data: { expires_at: new Date(0), person_id: null, view_as: null },
+  });
 }
 
 export async function isDemoHouse(houseId: string): Promise<boolean> {

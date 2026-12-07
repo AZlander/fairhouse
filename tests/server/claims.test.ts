@@ -94,10 +94,10 @@ describe.skipIf(!dbAvailable)("claim race", () => {
   });
 });
 
-// Recovery: using the code deletes every other manager session in the
+// Recovery: using the code revokes every other manager session in the
 // house (a lost phone loses manager access) and moves the name over.
 describe.skipIf(!dbAvailable)("manager recovery", () => {
-  it("recovery deletes other manager sessions and keeps the name", async () => {
+  it("recovery revokes other manager sessions and keeps the name", async () => {
     const prisma = getTestPrisma();
     const house = await prisma.house.create({
       data: {
@@ -141,9 +141,12 @@ describe.skipIf(!dbAvailable)("manager recovery", () => {
     const { recoverManagerSession } = await import("../../src/server/houses");
     await recoverManagerSession(house.id, newSession.id);
 
-    // Old manager phone: deleted.
+    // Old manager phone: revoked, not deleted — the row stays (history
+    // references it) but is expired and unbound.
     const oldStill = await prisma.session.findUnique({ where: { id: oldSession.id } });
-    expect(oldStill).toBeNull();
+    expect(oldStill).not.toBeNull();
+    expect(oldStill!.expires_at.getTime()).toBeLessThan(Date.now());
+    expect(oldStill!.person_id).toBeNull();
     // Member session untouched.
     const memberStill = await prisma.session.findUnique({ where: { id: memberSession.id } });
     expect(memberStill).not.toBeNull();
